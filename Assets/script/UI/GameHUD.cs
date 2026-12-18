@@ -172,7 +172,9 @@ namespace CleanBloom
             // 진행도: 끝낸 만큼 민트색 점
             if (lm != null)
             {
-                progressPips.Set(lm.Total, lm.Done, doneColor, emptyColor);
+                if (progressArt == null && lm.Total > 0) EnsureArtProgress(lm.Total);
+                if (progressArt != null) UpdateArtProgress(lm.Done);
+                else progressPips.Set(lm.Total, lm.Done, doneColor, emptyColor);
                 if (floorCheck != null)
                 {
                     floorCheck.enabled = lm.FloorClean;
@@ -258,6 +260,115 @@ namespace CleanBloom
 
         [Header("꽃 시계 자동 교체")]
         public float artTimerSize = 230f;
+
+        // ───── 청소 진행 바 (트랙 + 구슬) ─────
+        // 그림: Assets/Art/Resources/UI/Progress/Progress_Track / Filled / Empty.png
+        // 청소 대상 수(11/13/15/17)만큼 구슬을 만들고, 트랙은 양 끝 모양을 유지한 채 늘인다.
+
+        [Header("청소 진행 바")]
+        public float progressBarHeight = 64f;
+        public Vector2 progressBarPosition = new Vector2(30f, -30f); // 화면 왼쪽 위 기준
+
+        RectTransform progressArt;
+        Image[] progressDots;
+        float[] dotPop;
+        Sprite dotFilled, dotEmpty;
+        int shownDone = -1;
+
+        void EnsureArtProgress(int total)
+        {
+            var track = LoadUISprite("Progress/Progress_Track", new Vector4(64f, 0f, 64f, 0f));
+            dotFilled = LoadUISprite("Progress/Progress_Filled", Vector4.zero);
+            dotEmpty = LoadUISprite("Progress/Progress_Empty", Vector4.zero);
+            if (track == null || dotFilled == null || dotEmpty == null) return; // 그림이 없으면 예전 점 그대로
+
+            // 예전 점 줄과 배경은 숨김
+            var oldBg = progressPips.container != null ? progressPips.container.parent as RectTransform : null;
+            if (progressPips.container != null) progressPips.container.gameObject.SetActive(false);
+            if (oldBg != null)
+            {
+                var bgImg = oldBg.GetComponent<Image>();
+                if (bgImg != null) bgImg.enabled = false;
+            }
+            Transform parent = oldBg != null ? oldBg.parent : transform;
+
+            // 원본 비율(960×128, 구슬 11개)에서 잰 간격
+            float h = progressBarHeight;
+            float dot = h * 0.47f, step = h * 0.625f, pad = h * 0.39f;
+            float width = pad * 2f + (total - 1) * step + dot;
+
+            var go = new GameObject("CleanProgressBar", typeof(RectTransform));
+            go.transform.SetParent(parent, false);
+            progressArt = (RectTransform)go.transform;
+            progressArt.anchorMin = progressArt.anchorMax = progressArt.pivot = new Vector2(0f, 1f);
+            progressArt.anchoredPosition = progressBarPosition;
+            progressArt.sizeDelta = new Vector2(width, h);
+
+            var trackImg = go.AddComponent<Image>();
+            trackImg.sprite = track;
+            trackImg.type = Image.Type.Sliced;
+            trackImg.pixelsPerUnitMultiplier = 128f / h; // 양 끝 둥근 모양을 높이에 맞춤
+            trackImg.raycastTarget = false;
+
+            progressDots = new Image[total];
+            dotPop = new float[total];
+            for (int i = 0; i < total; i++)
+            {
+                var d = new GameObject("Dot" + (i + 1), typeof(RectTransform));
+                d.transform.SetParent(progressArt, false);
+                var img = d.AddComponent<Image>();
+                img.sprite = dotEmpty;
+                img.raycastTarget = false;
+                var rt = img.rectTransform;
+                rt.anchorMin = rt.anchorMax = new Vector2(0f, 0.5f);
+                rt.pivot = new Vector2(0.5f, 0.5f);
+                rt.anchoredPosition = new Vector2(pad + dot * 0.5f + i * step, 0f);
+                rt.sizeDelta = new Vector2(dot, dot);
+                progressDots[i] = img;
+            }
+
+            // 바닥 완료 체크는 바 오른쪽 끝 옆으로
+            if (floorCheck != null)
+            {
+                floorCheck.transform.SetParent(progressArt, false);
+                var ft = floorCheck.rectTransform;
+                ft.anchorMin = ft.anchorMax = new Vector2(1f, 0.5f);
+                ft.pivot = new Vector2(0f, 0.5f);
+                ft.anchoredPosition = new Vector2(h * 0.15f, 0f);
+                ft.sizeDelta = new Vector2(h * 0.8f, h * 0.8f);
+            }
+            shownDone = -1;
+        }
+
+        void UpdateArtProgress(int done)
+        {
+            if (progressDots == null) return;
+            if (done != shownDone)
+            {
+                for (int i = 0; i < progressDots.Length; i++)
+                {
+                    bool filled = i < done;
+                    if (shownDone >= 0 && filled && i >= shownDone) dotPop[i] = 0.35f; // 새로 채운 구슬이 톡
+                    progressDots[i].sprite = filled ? dotFilled : dotEmpty;
+                }
+                shownDone = done;
+            }
+            float dt = Time.unscaledDeltaTime;
+            for (int i = 0; i < progressDots.Length; i++)
+            {
+                if (dotPop[i] <= 0f) continue;
+                dotPop[i] = Mathf.Max(0f, dotPop[i] - dt);
+                progressDots[i].rectTransform.localScale = Vector3.one * (1f + dotPop[i]);
+            }
+        }
+
+        static Sprite LoadUISprite(string path, Vector4 border)
+        {
+            var tex = Resources.Load<Texture2D>("UI/" + path);
+            if (tex == null) return null;
+            return Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f, 0,
+                SpriteMeshType.FullRect, border);
+        }
 
         void EnsureArtTimer()
         {
