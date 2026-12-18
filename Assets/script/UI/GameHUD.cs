@@ -48,10 +48,12 @@ namespace CleanBloom
         public PipRow progressPips;
         public Image floorCheck;
 
-        [Header("시계")]
-        public Image timerFill;          // Filled Radial360
-        public Image timerOffIcon;       // 이어하기(시계 없음) 때 표시
+        [Header("시계 (Art/UI/Timer)")]
         public RectTransform timerRoot;
+        public Image timerFill;          // 게이지: Filled / Radial 360 / Origin Top / Clockwise
+        public Text timerText;           // 가운데 숫자 MM:SS
+        public Image timerOffIcon;       // 이어하기(시계 없음) 때 표시
+        public Sprite gaugeMint, gaugeYellow, gaugeOrange, gaugeCoral;
 
         [Header("장비 칸")]
         public RectTransform bagGroup, mopGroup, waterGroup;
@@ -98,6 +100,7 @@ namespace CleanBloom
             }
             if (LevelManager.Instance != null)
                 LevelManager.Instance.OnFloorCleaned += HandleFloorCleaned;
+            EnsureArtTimer();
             if (timerRoot != null) timerBaseScale = timerRoot.localScale;
             if (needIcon != null) needIcon.enabled = false;
             if (floorCheck != null) floorCheck.enabled = false;
@@ -249,6 +252,80 @@ namespace CleanBloom
             }
         }
 
+        // ───── 예전 씬(5조각 시계)을 꽃 시계 아트로 자동 교체 ─────
+        // 그림: Assets/Resources/UI/Timer/Timer_Base / Mint / Yellow / Orange / Coral.png
+        // (Readme: Base 위에 색 게이지를 같은 크기·중심으로, Filled Radial360 Top Clockwise, 숫자 #064D43)
+
+        [Header("꽃 시계 자동 교체")]
+        public float artTimerSize = 230f;
+
+        void EnsureArtTimer()
+        {
+            if (timerText != null || timerRoot == null) return; // 이미 새 시계
+            var baseSprite = LoadTimerSprite("Base");
+            if (baseSprite == null) return;
+
+            foreach (Transform child in timerRoot) child.gameObject.SetActive(false); // 예전 조각/구분선 숨김
+            timerRoot.sizeDelta = new Vector2(artTimerSize, artTimerSize);
+
+            var b = NewImage("ArtBase", baseSprite);
+            timerFill = NewImage("ArtGauge", LoadTimerSprite("Mint"));
+            timerFill.type = Image.Type.Filled;
+            timerFill.fillMethod = Image.FillMethod.Radial360;
+            timerFill.fillOrigin = (int)Image.Origin360.Top;
+            timerFill.fillClockwise = true;
+            timerFill.fillAmount = 1f;
+
+            var tgo = new GameObject("ArtTime", typeof(RectTransform));
+            tgo.transform.SetParent(timerRoot, false);
+            timerText = tgo.AddComponent<Text>();
+            timerText.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            timerText.fontStyle = FontStyle.Bold;
+            timerText.fontSize = Mathf.RoundToInt(70f * artTimerSize / 512f);
+            timerText.alignment = TextAnchor.MiddleCenter;
+            timerText.color = new Color(6f / 255f, 77f / 255f, 67f / 255f);
+            timerText.horizontalOverflow = HorizontalWrapMode.Overflow;
+            timerText.raycastTarget = false;
+            var trt = timerText.rectTransform;
+            trt.anchorMin = trt.anchorMax = trt.pivot = new Vector2(0.5f, 0.5f);
+            trt.anchoredPosition = new Vector2(0f, -4f);
+            trt.sizeDelta = new Vector2(artTimerSize * 0.7f, artTimerSize * 0.25f);
+
+            gaugeMint = timerFill.sprite;
+            gaugeYellow = LoadTimerSprite("Yellow");
+            gaugeOrange = LoadTimerSprite("Orange");
+            gaugeCoral = LoadTimerSprite("Coral");
+
+            if (timerOffIcon != null)
+            {
+                timerOffIcon.gameObject.SetActive(true);
+                timerOffIcon.transform.SetAsLastSibling();
+                timerOffIcon.enabled = false;
+            }
+        }
+
+        Image NewImage(string name, Sprite sprite)
+        {
+            var go = new GameObject(name, typeof(RectTransform));
+            go.transform.SetParent(timerRoot, false);
+            var img = go.AddComponent<Image>();
+            img.sprite = sprite;
+            img.raycastTarget = false;
+            var rt = img.rectTransform;
+            rt.anchorMin = Vector2.zero;
+            rt.anchorMax = Vector2.one;
+            rt.offsetMin = Vector2.zero;
+            rt.offsetMax = Vector2.zero;
+            return img;
+        }
+
+        static Sprite LoadTimerSprite(string name)
+        {
+            var tex = Resources.Load<Texture2D>("UI/Timer/Timer_" + name);
+            if (tex == null) return null;
+            return Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect);
+        }
+
         void UpdateTimer(LevelManager lm)
         {
             if (timerFill == null) return;
@@ -256,11 +333,37 @@ namespace CleanBloom
             if (lm.TimerDisabled)
             {
                 timerFill.fillAmount = 0f;
+                if (timerText != null) timerText.text = "";
                 return;
             }
-            timerFill.fillAmount = Mathf.Clamp01(lm.Remaining / Mathf.Max(1f, lm.timeLimit));
-            bool warn = lm.Remaining <= 60f;
-            timerFill.color = warn ? timerWarnColor : timerColor;
+
+            float left = lm.Remaining;
+            timerFill.fillAmount = Mathf.Clamp01(left / Mathf.Max(1f, lm.timeLimit));
+
+            // 색: 민트 → 노랑 → 주황 → 코랄 (기준은 TimerSettings.csv)
+            var ts = lm.TimerSettings;
+            Sprite gauge = gaugeMint;
+            if (ts != null)
+            {
+                if (left <= ts.coralBelowSeconds && gaugeCoral != null) gauge = gaugeCoral;
+                else if (left <= ts.orangeBelowSeconds && gaugeOrange != null) gauge = gaugeOrange;
+                else if (left <= ts.yellowBelowSeconds && gaugeYellow != null) gauge = gaugeYellow;
+            }
+            if (gauge != null)
+            {
+                if (timerFill.sprite != gauge) timerFill.sprite = gauge;
+                timerFill.color = Color.white;
+            }
+            else timerFill.color = left <= lm.warningSeconds ? timerWarnColor : timerColor; // 색 게이지 그림이 없으면 Fill에 색 입힘
+
+            // 숫자: 남은 초를 올림 → MM:SS
+            if (timerText != null)
+            {
+                int sec = Mathf.CeilToInt(Mathf.Max(0f, left));
+                timerText.text = (sec / 60).ToString("00") + ":" + (sec % 60).ToString("00");
+            }
+
+            bool warn = left <= lm.warningSeconds;
             if (timerRoot != null)
                 timerRoot.localScale = warn && lm.CanPlay
                     ? timerBaseScale * (1f + 0.04f * Mathf.Sin(Time.unscaledTime * 3f))

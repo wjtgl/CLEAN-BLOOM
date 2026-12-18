@@ -18,7 +18,12 @@ namespace CleanBloom
 
         [Tooltip("0=카페, 1=세탁소, 2=공방, 3=선착장. 씬 이름이 Level1~4면 자동으로 맞춰진다.")]
         public int levelIndex = 0;
+        [Tooltip("켜면 제한 시간을 TimerSettings.csv에서 가져옴(아래 값 무시)")]
+        public bool useDataTimer = true;
         public float timeLimit = 300f;
+        public float warningSeconds = 60f;
+        /// <summary>게이지 색 기준 등 (TimerSettings.csv)</summary>
+        public TimerData TimerSettings { get; private set; }
         [Tooltip("마지막 청소 후 결과 화면이 뜨기까지(완료 연출 시간)")]
         public float clearResultDelay = 1.5f;
 
@@ -45,7 +50,7 @@ namespace CleanBloom
         public event Action<PlayState> OnStateChanged;
         /// <summary>마지막 얼룩까지 닦았을 때(바닥 전체 빛 연출용).</summary>
         public event Action OnFloorCleaned;
-        /// <summary>남은 시간 60초가 되는 순간 한 번.</summary>
+        /// <summary>남은 시간이 경고 시간(기본 60초)이 되는 순간 한 번.</summary>
         public event Action OnOneMinuteLeft;
 
         readonly HashSet<string> burnedIds = new HashSet<string>();
@@ -58,6 +63,14 @@ namespace CleanBloom
             Remaining = timeLimit;
             int idx = Array.IndexOf(GameSession.LevelScenes, gameObject.scene.name);
             if (idx >= 0) levelIndex = idx;
+
+            TimerSettings = DataManager.GetTimer(levelIndex);
+            if (useDataTimer)
+            {
+                timeLimit = TimerSettings.timeLimitSeconds;
+                warningSeconds = TimerSettings.warningSeconds;
+            }
+            Remaining = timeLimit;
         }
 
         void Start()
@@ -81,7 +94,7 @@ namespace CleanBloom
             if (State != PlayState.Playing || TimerDisabled) return;
 
             Remaining -= Time.deltaTime;
-            if (!oneMinuteFired && Remaining <= 60f)
+            if (!oneMinuteFired && Remaining <= warningSeconds)
             {
                 oneMinuteFired = true;
                 OnOneMinuteLeft?.Invoke();

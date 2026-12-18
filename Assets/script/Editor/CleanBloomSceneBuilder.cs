@@ -38,11 +38,14 @@ namespace CleanBloom.EditorTools
         // ───────────────────────── 메뉴 ─────────────────────────
 
         [MenuItem("CleanBloom/씬 자동 생성 (MainMenu + Level1~4)", priority = 0)]
-        static void BuildAll()
+        static void BuildAllMenu() => BuildAll(false);
+
+        /// <summary>silent = true 이면 덮어쓰기 확인/완료 창 없이 실행(자동 재생성 요청용).</summary>
+        public static void BuildAll(bool silent)
         {
             bool exists = File.Exists(MenuPath);
             for (int i = 0; i < GameSession.LevelCount; i++) exists |= File.Exists(LevelPath(i));
-            if (exists)
+            if (exists && !silent)
             {
                 if (!EditorUtility.DisplayDialog("CleanBloom",
                         "Assets/Scenes 에 MainMenu / Level1~4 씬이 이미 있어요.\n덮어쓸까요? (SampleScene은 그대로)", "덮어쓰기", "취소"))
@@ -62,7 +65,8 @@ namespace CleanBloom.EditorTools
             AddScenesToBuild();
             EditorSceneManager.OpenScene(MenuPath);
 
-            EditorUtility.DisplayDialog("CleanBloom",
+            if (silent) Debug.Log("[CleanBloom] MainMenu, Level1~4 씬을 다시 만들었어요(타이머 UI 포함).");
+            else EditorUtility.DisplayDialog("CleanBloom",
                 "MainMenu, Level1~4 씬을 만들고 Build Settings에 넣었어요.\nMainMenu에서 Play를 눌러 보세요.", "확인");
         }
 
@@ -89,6 +93,11 @@ namespace CleanBloom.EditorTools
             {
                 var r = DataManager.GetReward(i);
                 sb.AppendLine($"{r.mapId}: 첫 완료 {r.firstClearCoins}, 다시 {r.repeatClearCoins}, 이어하기 후 지급 {r.allowAfterContinue}");
+            }
+            for (int i = 0; i < DataManager.MapIds.Length; i++)
+            {
+                var t = DataManager.GetTimer(i);
+                sb.AppendLine($"{t.mapId} 타이머: {t.timeLimitSeconds}초, 경고 {t.warningSeconds}초, 노랑<{t.yellowBelowSeconds} 주황<{t.orangeBelowSeconds} 코랄<{t.coralBelowSeconds}");
             }
             Debug.Log(sb.ToString());
         }
@@ -671,35 +680,37 @@ namespace CleanBloom.EditorTools
             hud.floorCheck = IconImg(progBg.transform, "FloorCheck", "check", Mint);
             Place(hud.floorCheck.rectTransform, new Vector2(1, 0.5f), new Vector2(-12, 0), new Vector2(52, 52));
 
-            // 오른쪽 위: 5조각 시계 (한 조각 = 60초)
-            var timerRoot = Place(UI("Timer", hudRoot), new Vector2(1, 1), new Vector2(-30, -24), new Vector2(150, 150));
-            var timerBg = IconImg(timerRoot, "Back", "dot", new Color(0, 0, 0, 0.45f));
-            Stretch(timerBg.rectTransform);
-            var fill = IconImg(timerRoot, "Fill", "dot", Mint);
-            Inset(fill.rectTransform, 8);
+            // 오른쪽 위: 꽃 시계 (Art/UI/Timer, Readme 규칙: Base 위에 색 게이지를 같은 크기·중심으로, 숫자는 별도 UI)
+            const float timerSize = 230f;
+            var timerRoot = Place(UI("Timer", hudRoot), new Vector2(1, 1), new Vector2(-24, -14), new Vector2(timerSize, timerSize));
+            var tBase = Img(timerRoot, "Base", Color.white);
+            tBase.sprite = TimerSprite("Base");
+            tBase.raycastTarget = false;
+            Stretch(tBase.rectTransform);
+            var fill = Img(timerRoot, "Gauge", Color.white);
+            fill.sprite = TimerSprite("Mint");
+            fill.raycastTarget = false;
             fill.type = Image.Type.Filled;
             fill.fillMethod = Image.FillMethod.Radial360;
             fill.fillOrigin = (int)Image.Origin360.Top;
             fill.fillClockwise = true;
-            for (int i = 0; i < 5; i++)
-            {
-                var div = Img(timerRoot, "Divider" + i, new Color(0.1f, 0.12f, 0.13f, 1f));
-                div.raycastTarget = false;
-                var rt = div.rectTransform;
-                rt.anchorMin = rt.anchorMax = C;
-                rt.pivot = new Vector2(0.5f, 0f);
-                rt.anchoredPosition = Vector2.zero;
-                rt.sizeDelta = new Vector2(6, 72);
-                rt.localRotation = Quaternion.Euler(0, 0, -72f * i);
-            }
-            var hub = IconImg(timerRoot, "Hub", "dot", new Color(0.1f, 0.12f, 0.13f, 1f));
-            Place(hub.rectTransform, C, Vector2.zero, new Vector2(40, 40));
-            var off = IconImg(timerRoot, "NoTimer", "clock", new Color(1f, 1f, 1f, 0.6f));
-            Place(off.rectTransform, C, Vector2.zero, new Vector2(110, 110));
+            fill.fillAmount = 1f;
+            Stretch(fill.rectTransform);
+            // 숫자: 512 기준 70 → 비율대로, 색 #064D43
+            var tText = Txt(timerRoot, "Time", "05:00", Mathf.RoundToInt(70f * timerSize / 512f), TextAnchor.MiddleCenter,
+                new Color(6f / 255f, 77f / 255f, 67f / 255f));
+            Place(tText.rectTransform, C, new Vector2(0, -4), new Vector2(timerSize * 0.7f, timerSize * 0.25f));
+            var off = IconImg(timerRoot, "NoTimer", "clock", Color.white);
+            Place(off.rectTransform, C, new Vector2(0, -4), new Vector2(timerSize * 0.4f, timerSize * 0.4f));
             off.enabled = false;
             hud.timerRoot = timerRoot;
             hud.timerFill = fill;
+            hud.timerText = tText;
             hud.timerOffIcon = off;
+            hud.gaugeMint = TimerSprite("Mint");
+            hud.gaugeYellow = TimerSprite("Yellow");
+            hud.gaugeOrange = TimerSprite("Orange");
+            hud.gaugeCoral = TimerSprite("Coral");
 
             // 아래: 봉투 / 걸레 / 물통
             string[] names = { "Bag", "Mop", "Water" };
@@ -854,6 +865,35 @@ namespace CleanBloom.EditorTools
 
         /// <summary>색을 입혀 쓰는 흰 모양(점/둥근 칸/고리): Assets/Art/UI/Icons/Shapes/shape_{name}.png</summary>
         static Sprite Shape(string name) => LoadSprite(IconDir + "/Shapes/shape_" + name + ".png");
+
+        const string TimerDir = "Assets/Art/UI/Timer";
+
+        /// <summary>타이머 아트: Assets/Art/UI/Timer/Timer_{name}.png (Sprite, Mesh Type Full Rect, Pivot 중앙)</summary>
+        static Sprite TimerSprite(string name)
+        {
+            string path = TimerDir + "/Timer_" + name + ".png";
+            var ti = AssetImporter.GetAtPath(path) as TextureImporter;
+            if (ti == null)
+            {
+                Debug.LogWarning("[CleanBloom] 타이머 그림이 없어요: " + path);
+                return null;
+            }
+            var st = new TextureImporterSettings();
+            ti.ReadTextureSettings(st);
+            if (ti.textureType != TextureImporterType.Sprite || st.spriteMeshType != SpriteMeshType.FullRect)
+            {
+                ti.textureType = TextureImporterType.Sprite;
+                ti.spriteImportMode = SpriteImportMode.Single;
+                ti.alphaIsTransparency = true;
+                ti.mipmapEnabled = false;
+                ti.ReadTextureSettings(st);
+                st.spriteMeshType = SpriteMeshType.FullRect;
+                st.spriteAlignment = (int)SpriteAlignment.Center;
+                ti.SetTextureSettings(st);
+                ti.SaveAndReimport();
+            }
+            return AssetDatabase.LoadAssetAtPath<Sprite>(path);
+        }
 
         static bool IsShape(string name) => name == "dot" || name == "slot" || name == "ring" || name == "slot_dashed";
 

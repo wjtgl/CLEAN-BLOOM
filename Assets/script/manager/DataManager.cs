@@ -32,15 +32,28 @@ namespace CleanBloom
         public int practiceCoins;
     }
 
+    /// <summary>TimerSettings.csv 한 줄 = 맵 하나의 제한 시간과 게이지 색 기준.</summary>
+    [Serializable]
+    public class TimerData
+    {
+        public string mapId;
+        public float timeLimitSeconds = 300f;   // 제한 시간
+        public float warningSeconds = 60f;      // 이때 경고(종 한 번, 시계 맥박)
+        public float yellowBelowSeconds = 150f; // 남은 시간이 이 아래면 노랑
+        public float orangeBelowSeconds = 60f;  // 주황
+        public float coralBelowSeconds = 30f;   // 코랄(빨강)
+    }
+
     /// <summary>
     /// 기획 데이터(CSV)를 읽어 두는 곳. 상점 가격·장비 용량·작업 시간, 맵 클리어 보상을 여기서 가져간다.
-    /// 파일 위치: Assets/Resources/Data/ShopUpgrades.csv, CoinRewards.csv
+    /// 파일 위치: Assets/Resources/Data/ShopUpgrades.csv, CoinRewards.csv, TimerSettings.csv
     /// CSV만 고치면 코드 수정 없이 수치가 바뀐다. 파일이 없거나 읽지 못하면 기획서 기본값을 쓴다.
     /// </summary>
     public static class DataManager
     {
         public const string ShopUpgradesPath = "Data/ShopUpgrades";
         public const string CoinRewardsPath = "Data/CoinRewards";
+        public const string TimerSettingsPath = "Data/TimerSettings";
 
         /// <summary>GameSession 레벨 순서와 같은 맵 ID.</summary>
         public static readonly string[] MapIds = { "CAFE", "LAUNDRY", "POTTERY", "PIER" };
@@ -48,6 +61,7 @@ namespace CleanBloom
 
         static Dictionary<string, List<UpgradeLevelData>> upgrades;
         static Dictionary<string, MapRewardData> rewards;
+        static Dictionary<string, TimerData> timers;
 
         public static bool Loaded => upgrades != null;
 
@@ -61,6 +75,7 @@ namespace CleanBloom
         {
             upgrades = new Dictionary<string, List<UpgradeLevelData>>();
             rewards = new Dictionary<string, MapRewardData>();
+            timers = new Dictionary<string, TimerData>();
 
             foreach (var row in ReadCsv(ShopUpgradesPath))
             {
@@ -96,7 +111,31 @@ namespace CleanBloom
                 if (!string.IsNullOrEmpty(r.mapId)) rewards[r.mapId] = r;
             }
 
+            foreach (var row in ReadCsv(TimerSettingsPath))
+            {
+                var t = new TimerData
+                {
+                    mapId = Str(row, "map_id").ToUpperInvariant(),
+                    timeLimitSeconds = FloatOr(row, "time_limit_seconds", 300f),
+                    warningSeconds = FloatOr(row, "warning_seconds", 60f),
+                    yellowBelowSeconds = FloatOr(row, "yellow_below_seconds", 150f),
+                    orangeBelowSeconds = FloatOr(row, "orange_below_seconds", 60f),
+                    coralBelowSeconds = FloatOr(row, "coral_below_seconds", 30f),
+                };
+                if (string.IsNullOrEmpty(t.mapId)) continue;
+                if (t.timeLimitSeconds <= 0f) t.timeLimitSeconds = 300f;
+                timers[t.mapId] = t;
+            }
+
             FillDefaults();
+        }
+
+        /// <summary>맵의 제한 시간·경고·게이지 색 기준 (TimerSettings.csv).</summary>
+        public static TimerData GetTimer(int levelIndex)
+        {
+            EnsureLoaded();
+            string id = levelIndex >= 0 && levelIndex < MapIds.Length ? MapIds[levelIndex] : MapIds[0];
+            return timers.TryGetValue(id, out var t) ? t : new TimerData { mapId = id };
         }
 
         // ───────── 조회 ─────────
@@ -223,6 +262,11 @@ namespace CleanBloom
         {
             int.TryParse(Str(row, key), NumberStyles.Integer, CultureInfo.InvariantCulture, out int v);
             return v;
+        }
+
+        static float FloatOr(Dictionary<string, string> row, string key, float fallback)
+        {
+            return float.TryParse(Str(row, key), NumberStyles.Float, CultureInfo.InvariantCulture, out float v) ? v : fallback;
         }
 
         static float Float(Dictionary<string, string> row, string key)
