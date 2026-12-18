@@ -195,9 +195,9 @@ namespace CleanBloom
 
             // 지금 쓸 도구에만 진한 테두리
             ToolKind? tool = interactor != null ? interactor.ActiveTool : null;
-            SetFrame(bagFrame, tool == ToolKind.Hand || tool == ToolKind.Furnace);
-            SetFrame(mopFrame, tool == ToolKind.Mop || tool == ToolKind.WaterStation);
-            SetFrame(waterFrame, tool == ToolKind.Spray || tool == ToolKind.WaterStation);
+            SetFrame(bagFrame, tool == ToolKind.Hand);
+            SetFrame(mopFrame, tool == ToolKind.Mop);
+            SetFrame(waterFrame, tool == ToolKind.Spray);
 
             // 작업 원
             bool working = interactor != null && interactor.Current != null;

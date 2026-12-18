@@ -6,7 +6,7 @@ namespace CleanBloom
     /// <summary>
     /// 화면 가운데 조준점으로 대상을 찾고, 좌클릭 한 번으로 작업을 끝까지 진행한다.
     /// - 쓰레기: 줍기 / 얼룩: 걸레 또는 분사 / 화로: 봉투 비우기 / 급수대: 걸레 세척 + 물 보충
-    /// - 범위 밖으로 나가면 중단(얼룩은 닦은 양 유지, 시설은 취소)
+    /// - 도구를 바꾸거나 범위 밖으로 나가면 중단(얼룩은 닦은 양 유지, 시설은 취소)
     /// </summary>
     public class PlayerInteractor : MonoBehaviour
     {
@@ -22,14 +22,12 @@ namespace CleanBloom
         public Interactable Current { get; private set; }
         public float CurrentProgress => Current != null ? Mathf.Clamp01(Current.progress) : 0f;
 
-        ToolKind? selectedTool;
-
-        /// <summary>숫자키로 고르기 전에는 조준에 맞춘다. 작업 중에만 작업 도구를 우선한다.</summary>
-        public ToolKind? ActiveTool => Current != null ? Current.Tool : selectedTool ?? Hovered?.Tool;
+        /// <summary>레벨 시작 시 봉투를 들고, 숫자키로만 도구를 바꾼다.</summary>
+        public ToolKind ActiveTool { get; private set; } = ToolKind.Hand;
 
         /// <summary>작업을 못 할 때: HUD가 필요한 시설 아이콘을 깜박이고 장비 칸을 흔든다.</summary>
         public event Action<Interactable, NeedHint> OnBlocked;
-        /// <summary>멀어져서 작업이 멈췄을 때.</summary>
+        /// <summary>도구를 바꾸거나 멀어져서 작업이 멈췄을 때.</summary>
         public event Action<Interactable> OnCancelled;
         public event Action<Interactable> OnCompleted;
 
@@ -49,7 +47,11 @@ namespace CleanBloom
                 return;
             }
 
-            selectedTool = GameInput.ToolDown ?? selectedTool;
+            if (GameInput.ToolDown is ToolKind next && next != ActiveTool)
+            {
+                if (Current != null) Cancel(Current);
+                ActiveTool = next;
+            }
             UpdateHover();
 
             if (Current != null)
@@ -72,17 +74,25 @@ namespace CleanBloom
             SetHovered(found);
         }
 
+        bool MatchesTool(ToolKind target) => target switch
+        {
+            ToolKind.Furnace => ActiveTool == ToolKind.Hand,
+            ToolKind.WaterStation => ActiveTool == ToolKind.Mop || ActiveTool == ToolKind.Spray,
+            _ => ActiveTool == target
+        };
+
         void SetHovered(Interactable it)
         {
-            if (it == Hovered) return;
-            var old = Hovered;
+            if (Hovered != null && Hovered != it && Hovered != Current) Hovered.SetHighlight(false);
             Hovered = it;
-            if (old != null && old != Current) old.SetHighlight(false);
-            if (Hovered != null) Hovered.SetHighlight(true);
+            // 조준점에는 필요한 도구를 안내하되, 현재 도구와 맞는 대상만 강조한다.
+            if (it != null) it.SetHighlight(MatchesTool(it.Tool));
         }
 
         void TryStart(Interactable it)
         {
+            if (!MatchesTool(it.Tool)) return;
+
             if (it.CanInteract(equipment, out NeedHint need))
             {
                 Current = it;

@@ -5,7 +5,7 @@ namespace CleanBloom
     /// <summary>
     /// 1인칭 손 연출.
     /// - 손(장갑)은 항상 보인다.
-    /// - 숫자키로 고른 도구(봉투 / 걸레 / 물 분사기)를 들고, 작업 중에는 해당 작업 도구를 쓴다.
+    /// - 작업 중에도 숫자키로 고른 도구(봉투 / 걸레 / 물 분사기)를 그대로 든다.
     /// - 작업 중에는 손이 그 동작을 한다: 줍기 = 뻗어서 쥐기, 걸레 = 좌우로 문지르기,
     ///   분사 = 손잡이 당기기, 화로/급수대 = 앞으로 내밀기.
     /// - 봉투는 담은 쓰레기만큼 부푼다.
@@ -26,8 +26,8 @@ namespace CleanBloom
         [Header("도구")]
         [Tooltip("쓰레기 줍기/화로(봉투)")] public GameObject handAndBag;
         [Tooltip("걸레 얼룩/급수대")] public GameObject mop;
-        [Tooltip("분사 얼룩")] public GameObject sprayer;
-        [Tooltip("아무것도 조준하지 않을 때 보여 줄 도구(비우면 봉투)")] public GameObject idle;
+        [Tooltip("분사 얼룩/급수대")] public GameObject sprayer;
+        [Tooltip("플레이어 참조가 없을 때 보여 줄 도구(비우면 봉투)")] public GameObject idle;
 
         [Header("봉투 부풀기")]
         [Tooltip("쓰레기를 담을수록 커지는 봉투(비우면 handAndBag)")]
@@ -71,20 +71,14 @@ namespace CleanBloom
         {
             if (hand != null && hand.activeSelf != alwaysShowHand) hand.SetActive(alwaysShowHand);
 
-            // 어떤 도구를 꺼낼지
-            ToolKind? tool = interactor != null ? interactor.ActiveTool : null;
-            GameObject show = idle;
-            if (tool.HasValue)
+            // 손에 든 모델은 선택한 도구로만 결정한다.
+            GameObject show = interactor == null ? idle : interactor.ActiveTool switch
             {
-                switch (tool.Value)
-                {
-                    case ToolKind.Hand:
-                    case ToolKind.Furnace: show = handAndBag; break;
-                    case ToolKind.Mop:
-                    case ToolKind.WaterStation: show = mop; break;
-                    case ToolKind.Spray: show = sprayer; break;
-                }
-            }
+                ToolKind.Hand => handAndBag,
+                ToolKind.Mop => mop,
+                ToolKind.Spray => sprayer,
+                _ => idle
+            };
             Set(handAndBag, show);
             Set(mop, show);
             Set(sprayer, show);
@@ -99,14 +93,14 @@ namespace CleanBloom
             }
 
             // 작업 동작
-            bool working = interactor != null && interactor.Current != null;
+            var work = interactor != null ? interactor.Current : null;
             float wave = Mathf.Sin(Time.time * motionSpeed);
             Vector3 offset = Vector3.zero;
             float targetCurl = (show == mop || show == sprayer) ? curlHold : curlOpen;
 
-            if (working && tool.HasValue)
+            if (work != null)
             {
-                switch (tool.Value)
+                switch (work.Tool)
                 {
                     case ToolKind.Hand: // 뻗어서 쥐었다 폈다
                         offset = new Vector3(-0.04f, -0.03f, 0f) + Vector3.forward * (Mathf.Abs(wave) * reach);
@@ -121,7 +115,7 @@ namespace CleanBloom
                         targetCurl = Mathf.Lerp(curlHold, curlGrab, Mathf.Abs(wave));
                         break;
                     case ToolKind.Furnace:      // 봉투를 앞으로 내밀기
-                    case ToolKind.WaterStation: // 걸레를 담가 비틀기
+                    case ToolKind.WaterStation: // 걸레 세척 / 물 보충
                         offset = Vector3.forward * (reach * 0.8f) + new Vector3(-0.03f, wave * 0.015f, 0f);
                         targetCurl = curlHold;
                         break;
@@ -137,10 +131,10 @@ namespace CleanBloom
             curl = Mathf.Lerp(curl, targetCurl, Mathf.Clamp01(Time.deltaTime * 14f));
             ApplyCurl();
 
-            if (working && tool == ToolKind.Spray && sprayer != null)
+            if (work != null && work.Tool == ToolKind.Spray && sprayer != null)
             {
                 waterSpray ??= new WaterSprayEffect(sprayer);
-                waterSpray.SprayAt(interactor.Current.transform.position);
+                waterSpray.SprayAt(work.transform.position);
             }
             else waterSpray?.Stop();
         }
