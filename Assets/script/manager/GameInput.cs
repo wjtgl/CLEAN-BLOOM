@@ -11,6 +11,26 @@ namespace CleanBloom
     /// </summary>
     public static class GameInput
     {
+        /// <summary>숫자열과 숫자 패드의 1(봉투), 2(걸레), 3(물 분사기).</summary>
+        public static ToolKind? ToolDown
+        {
+            get
+            {
+#if ENABLE_INPUT_SYSTEM
+                var k = Keyboard.current;
+                if (k == null) return null;
+                if (k.digit1Key.wasPressedThisFrame || k.numpad1Key.wasPressedThisFrame) return ToolKind.Hand;
+                if (k.digit2Key.wasPressedThisFrame || k.numpad2Key.wasPressedThisFrame) return ToolKind.Mop;
+                if (k.digit3Key.wasPressedThisFrame || k.numpad3Key.wasPressedThisFrame) return ToolKind.Spray;
+#else
+                if (Input.GetKeyDown(KeyCode.Alpha1) || Input.GetKeyDown(KeyCode.Keypad1)) return ToolKind.Hand;
+                if (Input.GetKeyDown(KeyCode.Alpha2) || Input.GetKeyDown(KeyCode.Keypad2)) return ToolKind.Mop;
+                if (Input.GetKeyDown(KeyCode.Alpha3) || Input.GetKeyDown(KeyCode.Keypad3)) return ToolKind.Spray;
+#endif
+                return null;
+            }
+        }
+
 #if ENABLE_INPUT_SYSTEM
         public static Vector2 Move
         {

@@ -5,7 +5,7 @@ namespace CleanBloom
     /// <summary>
     /// 1인칭 손 연출.
     /// - 손(장갑)은 항상 보인다.
-    /// - 조준한 대상에 맞는 도구(봉투 / 걸레 / 분사기)가 손에 나타난다. 아무것도 안 보면 봉투.
+    /// - 숫자키로 고른 도구(봉투 / 걸레 / 물 분사기)를 들고, 작업 중에는 해당 작업 도구를 쓴다.
     /// - 작업 중에는 손이 그 동작을 한다: 줍기 = 뻗어서 쥐기, 걸레 = 좌우로 문지르기,
     ///   분사 = 손잡이 당기기, 화로/급수대 = 앞으로 내밀기.
     /// - 봉투는 담은 쓰레기만큼 부푼다.
@@ -47,6 +47,7 @@ namespace CleanBloom
         Quaternion[] fingerBase;
         Quaternion thumbBase;
         float curl;
+        WaterSprayEffect waterSpray;
 
         void Awake()
         {
@@ -66,7 +67,7 @@ namespace CleanBloom
             curl = curlOpen;
         }
 
-        void Update()
+        void LateUpdate()
         {
             if (hand != null && hand.activeSelf != alwaysShowHand) hand.SetActive(alwaysShowHand);
 
@@ -127,9 +128,21 @@ namespace CleanBloom
                 }
             }
 
+            // 도구 끝이 화면 아래 장비 칸에 가리지 않도록 길이에 맞춰 손을 올린다.
+            if (show == mop) offset.y += 0.21f;
+            else if (show == handAndBag) offset.y += 0.14f;
+            else if (show == sprayer) offset.y += 0.08f;
+
             transform.localPosition = Vector3.Lerp(transform.localPosition, baseLocalPos + offset, Mathf.Clamp01(Time.deltaTime * 14f));
             curl = Mathf.Lerp(curl, targetCurl, Mathf.Clamp01(Time.deltaTime * 14f));
             ApplyCurl();
+
+            if (working && tool == ToolKind.Spray && sprayer != null)
+            {
+                waterSpray ??= new WaterSprayEffect(sprayer);
+                waterSpray.SprayAt(interactor.Current.transform.position);
+            }
+            else waterSpray?.Stop();
         }
 
         void ApplyCurl()

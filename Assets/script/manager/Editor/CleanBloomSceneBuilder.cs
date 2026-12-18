@@ -16,9 +16,9 @@ namespace CleanBloom.EditorTools
     /// </summary>
     public static class CleanBloomSceneBuilder
     {
-        // 팀 폴더 구조: Assets/Scenes, Assets/Art/Materials, Assets/Art/UI/Icons
+        // 씬, 오브젝트 머티리얼, UI 아이콘
         const string SceneDir = "Assets/Scenes";
-        const string MatDir = "Assets/Art/Materials";
+        const string MatDir = "Assets/Art/image/Materials";
         const string IconDir = "Assets/Art/UI/Icons";
         static string MenuPath => SceneDir + "/" + GameSession.MainMenuScene + ".unity";
         static string LevelPath(int i) => SceneDir + "/" + GameSession.LevelScenes[i] + ".unity";
@@ -56,7 +56,8 @@ namespace CleanBloom.EditorTools
             AssetDatabase.Refresh();
             EnsureFolder("Assets", "Scenes");
             EnsureFolder("Assets", "Art");
-            EnsureFolder("Assets/Art", "Materials");
+            EnsureFolder("Assets/Art", "image");
+            EnsureFolder("Assets/Art/image", "Materials");
 
             BuildMainMenu();
             var levels = Levels();

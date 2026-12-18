@@ -1,13 +1,24 @@
 # 클린 블룸 — 내 담당 파트 스크립트
 
-## 넣는 법
-1. zip 안의 `Assets/script/...` 폴더를 프로젝트 `D:\2024821011\CLEANBLOOM\Assets\script\` 에 그대로 덮어 넣기
-2. 유니티 상단 메뉴 **CleanBloom → 씬 자동 생성 (MainMenu + Level1~4)**
-   - `Assets/Scenes/MainMenu.unity`, `Level1~4.unity` 생성 (SampleScene은 안 건드림)
-   - 레벨 1 온실 카페(대상 11) / 2 셀프 세탁소(13) / 3 도예 공방(15, 급수대 2) / 4 바닷가 선착장(17, 화로 2·급수대 2)
-   - 머티리얼은 `Assets/Art/Materials`, 아이콘은 `Assets/Art/UI/Icons`
-   - Build Settings에 MainMenu(0번), Level1~4 자동 등록
-3. MainMenu 씬에서 Play → 시작 → 온실 카페
+## 실행과 조작
+Unity에서 `Assets/Scenes/MainMenu.unity`를 열고 플레이하거나 `Level1`부터 `Level4` 중 한 씬을 직접 실행한다. `SampleScene`은 개발과 기능 테스트용 기본 씬이다.
+
+- 키보드 윗줄이나 숫자 패드에서 **1 봉투**, **2 걸레**, **3 물 분사기**를 선택한다.
+- 처음에는 조준한 대상에 맞춰 도구가 바뀐다. 숫자키로 도구를 고르면 시선을 옮겨도 그 도구를 계속 든다.
+- 좌클릭하면 대상에 맞는 도구로 작업하고, 끝나면 마지막으로 선택한 도구로 돌아온다. 작업 중에 누른 숫자키도 작업이 끝나면 적용된다.
+
+| 씬 | 장소 | 청소 대상 | 화로 | 급수대 |
+|---|---|---:|---:|---:|
+| Level1 | 온실 카페 | 11 | 1 | 1 |
+| Level2 | 셀프 세탁소 | 13 | 1 | 1 |
+| Level3 | 도예 공방 | 15 | 1 | 2 |
+| Level4 | 바닷가 선착장 | 17 | 2 | 2 |
+
+## 리소스 위치
+- `Assets/Art/image/Materials`에는 배경과 오브젝트 머티리얼, `Assets/Art/Effect`에는 시각 효과 리소스를 둔다.
+- `Assets/Art/UI`에는 아이콘과 타이머 원본을, `Assets/Art/Resources`에는 실행 중 불러오는 그림을 둔다.
+- `Assets/Art/Prefab`에는 아트 프리팹을, `Assets/Prefab`에는 기능이 연결된 프리팹을 둔다.
+- `Assets/Resources/Data`에는 게임에서 읽는 공통 CSV 데이터를 둔다.
 
 ## 파일 위치
 | 폴더 | 파일 | 하는 일 |
@@ -21,13 +32,14 @@
 | script/Player | PlayerController | WASD 이동 + 마우스 1인칭 시점 |
 | | PlayerEquipment | 봉투(쓰레기 ID), 걸레 오염, 물통 |
 | | PlayerInteractor | 조준 + 좌클릭 한 번으로 끝까지 작업, 범위 밖이면 중단 |
-| | ToolHolder | 조준 대상에 맞는 도구 자동으로 꺼내기 |
+| | ToolHolder | 선택한 도구와 작업 중인 도구를 손에 표시 |
 | | EquipmentVisual | **업그레이드 단계마다 오브젝트 교체** |
-| script/Object | Trash / Stain / Furnace / WaterStation | 쓰레기·얼룩·화로(2초)·급수대(3초) |
+| script/Player/Interaction | Trash / Stain / Furnace / WaterStation | 쓰레기·얼룩·화로(2초)·급수대(3초) |
+| script/Effect | WaterSprayEffect | 분사 작업 중 노즐에서 얼룩까지 물방울 표시 |
 | script/UI | MainMenuUI, LevelSelectUI, ShopUI, GameHUD, GameMenuUI, ConfirmDialog | 메인/종료, 레벨선택(잠금), 상점, HUD, 일시정지/5분경과/클리어 |
-| script/Editor | CleanBloomSceneBuilder | 씬 자동 생성, 테스트 메뉴 |
+| script/manager/Editor | CleanBloomSceneBuilder | 씬 자동 생성, 테스트 메뉴 |
 
-## 게임 규칙 (기획서 그대로)
+## 게임 규칙
 - 쓰레기를 주우면 봉투에 들어가고, **화로에 넣어야** 진행도가 오름
 - 걸레가 꽉 더러워지거나 물통이 비면 → **급수대 한 번 클릭 = 세척 + 물 채우기 동시에 (3초)**
 - 걸레/물은 얼룩을 다 지웠을 때만 1칸 사용. 중간에 멀어지면 닦은 양 유지
@@ -55,9 +67,9 @@
 레벨 카드 그림은 `Card → Picture → PlaceArt` 이미지를 장소 그림으로 바꾸면 됨.
 
 ## 레벨 배치 바꾸기
-배치는 `script/Editor/CleanBloomSceneBuilder.cs` 의 `Levels()` 에 좌표로 들어 있음(12m × 7m, 기획서 평면도 기준).
+배치는 `script/manager/Editor/CleanBloomSceneBuilder.cs` 의 `Levels()` 에 좌표로 들어 있음(12m × 7m, 기획서 평면도 기준).
 씬에서 직접 옮겨도 됨. 쓰레기는 `Trash`, 얼룩은 `Stain`(Type: Mop 또는 Spray)만 붙어 있으면 개수는 자동 집계.
-주의: 씬 자동 생성 메뉴를 다시 누르면 MainMenu/Level1~4 를 덮어씀(확인 창이 뜸).
+**CleanBloom → 씬 자동 생성 (MainMenu + Level1~4)** 메뉴는 확인 후 기존 메인 메뉴와 네 레벨을 덮어쓰고 빌드 설정에 등록한다. SampleScene은 유지된다.
 
 ## 테스트 메뉴
 - CleanBloom → 테스트: 코인 +5 / 모든 장소 열기 / 저장 초기화

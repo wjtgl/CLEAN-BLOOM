@@ -22,8 +22,10 @@ namespace CleanBloom
         public Interactable Current { get; private set; }
         public float CurrentProgress => Current != null ? Mathf.Clamp01(Current.progress) : 0f;
 
-        /// <summary>지금 손에 들 도구(작업 중이면 그 도구, 아니면 조준한 대상의 도구).</summary>
-        public ToolKind? ActiveTool => Current != null ? Current.Tool : (Hovered != null ? Hovered.Tool : (ToolKind?)null);
+        ToolKind? selectedTool;
+
+        /// <summary>숫자키로 고르기 전에는 조준에 맞춘다. 작업 중에만 작업 도구를 우선한다.</summary>
+        public ToolKind? ActiveTool => Current != null ? Current.Tool : selectedTool ?? Hovered?.Tool;
 
         /// <summary>작업을 못 할 때: HUD가 필요한 시설 아이콘을 깜박이고 장비 칸을 흔든다.</summary>
         public event Action<Interactable, NeedHint> OnBlocked;
@@ -47,6 +49,7 @@ namespace CleanBloom
                 return;
             }
 
+            selectedTool = GameInput.ToolDown ?? selectedTool;
             UpdateHover();
 
             if (Current != null)

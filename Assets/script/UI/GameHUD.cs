@@ -164,7 +164,7 @@ namespace CleanBloom
 
         // ───── 매 프레임 ─────
 
-        void Update()
+        void LateUpdate()
         {
             float dt = Time.unscaledDeltaTime;
             var lm = LevelManager.Instance;
@@ -253,7 +253,7 @@ namespace CleanBloom
         }
 
         // ───── 예전 씬(5조각 시계)을 꽃 시계 아트로 자동 교체 ─────
-        // 그림: Assets/Resources/UI/Timer/Timer_Base / Mint / Yellow / Orange / Coral.png
+        // 그림: Assets/Art/Resources/UI/Timer/Timer_Base / Mint / Yellow / Orange / Coral.png
         // (Readme: Base 위에 색 게이지를 같은 크기·중심으로, Filled Radial360 Top Clockwise, 숫자 #064D43)
 
         [Header("꽃 시계 자동 교체")]
