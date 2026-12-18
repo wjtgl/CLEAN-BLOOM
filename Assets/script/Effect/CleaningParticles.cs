@@ -7,7 +7,7 @@ namespace CleanBloom
     static class CleaningParticles
     {
         // CleaningParticles.shader의 _Shape 순서
-        public enum Shape { Drop, Mist, Ring, Star, Smile }
+        public enum Shape { Drop, Mist, Ring, Star, Smile, Dust }
 
         public static ParticleSystem Create(Transform parent, string name, Shape shape, int capacity,
             AnimationCurve size, float gravity = 0f)

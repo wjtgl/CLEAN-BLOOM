@@ -42,13 +42,16 @@ Unity에서 `Assets/Scenes/MainMenu.unity`를 열고 플레이하거나 `Level1`
 | | ToolHolder | 선택한 도구와 작업 동작을 손에 표시 |
 | | EquipmentVisual | **업그레이드 단계마다 오브젝트 교체** |
 | script/Player/Interaction | Trash / Stain / Furnace / WaterStation | 쓰레기·얼룩·화로(2초)·급수대(3초) |
-| script/Effect | WaterSprayEffect | 노즐의 물안개와 물방울, 얼룩에 튀는 물과 잔물결 |
+| script/Effect | MopWipeEffect | 얼룩 위 걸레 왕복 동작, 패드가 쓸고 지나간 자리의 먼지 |
+| | WaterSprayEffect | 노즐의 물안개와 물방울, 얼룩에 튀는 물과 잔물결 |
 | | CleanFinishEffect | 완료 이모티콘, 별빛과 바닥 전체 반짝임 |
 | | CleaningParticles | 입자 모양, 수명과 크기, 투명도 제어 |
 | script/UI | MainMenuUI, LevelSelectUI, ShopUI, GameHUD, GameMenuUI, ConfirmDialog | 메인/종료, 레벨선택(잠금), 상점, HUD, 일시정지/5분경과/클리어 |
 | script/manager/Editor | CleanBloomSceneBuilder | 씬 자동 생성, 테스트 메뉴 |
 
 ## 청소 효과
+2번 걸레로 닦는 동안 패드가 얼룩 위를 좌우와 앞뒤로 쓸며 먼지가 피어오른다. 얼룩이 줄어들수록 쓸어내는 범위도 좁아진다. 버튼을 놓거나 청소가 끝나면 걸레가 손으로 돌아온다. 급수대에서 걸레를 씻을 때는 먼지가 나오지 않는다.
+
 3번 물 분사기로 굳은 얼룩을 청소할 때만 물이 나온다. 얼룩을 지우거나 쓰레기를 줍거나 화로에 넣으면 😀가 뜬다. 바닥의 쓰레기나 얼룩이 사라진 자리에는 별빛과 민트색 원이 퍼진다. 마지막 얼룩을 지우면 바닥 전체에 별빛이 한 번 지나간다.
 
 효과용 셰이더와 [😀 원본 SVG](https://discord.com/assets/f753793200a49ad6.svg)는 `Assets/Art/Effect`에, 런타임에서 불러오는 공용 머티리얼은 `Assets/Art/Resources/Effect`에 있다. 😀는 [Twemoji](https://github.com/twitter/twemoji) 그래픽으로, © Twitter, Inc. 및 기여자, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)이다. 게임에서 이모티콘 가장자리에 흰 테두리를 표시한다.

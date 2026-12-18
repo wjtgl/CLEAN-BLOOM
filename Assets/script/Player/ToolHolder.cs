@@ -47,6 +47,7 @@ namespace CleanBloom
         Quaternion[] fingerBase;
         Quaternion thumbBase;
         float curl;
+        MopWipeEffect mopWipe;
         WaterSprayEffect waterSpray;
         CleanFinishEffect finishEffect;
 
@@ -76,6 +77,7 @@ namespace CleanBloom
         void OnDisable()
         {
             if (interactor != null) interactor.OnCompleted -= ShowCompletion;
+            mopWipe?.Stop(immediate: true);
             waterSpray?.Stop();
         }
 
@@ -115,7 +117,8 @@ namespace CleanBloom
 
             // 작업 동작
             var work = interactor != null ? interactor.Current : null;
-            float wave = Mathf.Sin(Time.time * motionSpeed);
+            float phase = Time.time * motionSpeed;
+            float wave = Mathf.Sin(phase);
             Vector3 offset = Vector3.zero;
             float targetCurl = (show == mop || show == sprayer) ? curlHold : curlOpen;
 
@@ -151,6 +154,13 @@ namespace CleanBloom
             transform.localPosition = Vector3.Lerp(transform.localPosition, baseLocalPos + offset, Mathf.Clamp01(Time.deltaTime * 14f));
             curl = Mathf.Lerp(curl, targetCurl, Mathf.Clamp01(Time.deltaTime * 14f));
             ApplyCurl();
+
+            if (work is Stain stain && stain.Tool == ToolKind.Mop && mop != null)
+            {
+                mopWipe ??= new MopWipeEffect(mop);
+                mopWipe.WipeAt(stain, interactor.cam.transform, phase);
+            }
+            else mopWipe?.Stop(immediate: show != mop);
 
             if (work != null && work.Tool == ToolKind.Spray && sprayer != null)
             {
