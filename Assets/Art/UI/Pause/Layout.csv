@@ -1,0 +1,7 @@
+file,left,top,width,height
+Panel,32,76,960,620
+Header,382,12,260,260
+BtnHelp,832,12,168,168
+BtnRetry,147,362,190,182
+BtnResume,380,342,264,222
+BtnHome,687,362,190,182

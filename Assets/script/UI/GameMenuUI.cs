@@ -166,7 +166,11 @@ namespace CleanBloom
             clearPanel.SetActive(s == PlayState.Cleared);
             if (pauseOpenButton != null) pauseOpenButton.gameObject.SetActive(s == PlayState.Playing);
 
-            if (s == PlayState.Paused) Select(resumeButton);
+            if (s == PlayState.Paused)
+            {
+                if (ShowPauseArt()) StartCoroutine(PopIn(pauseArt, 0.95f)); // 일시정지 아트
+                else Select(resumeButton);
+            }
             if (s == PlayState.TimeOver)
             {
                 if (ShowGameOverArt()) StartCoroutine(PopIn(gameOverArt, 0.95f)); // 게임오버 아트(다시·상점·집)
@@ -175,6 +179,51 @@ namespace CleanBloom
             if (s == PlayState.Clearing) StartCoroutine(ClearBurstRoutine());
             if (s == PlayState.Cleared) StartCoroutine(FillClear());
             if (s != PlayState.Paused) HelpPopup.Close();
+        }
+
+        // ───── 일시정지 창 아트 (Art/Resources/UI/Pause, Layout.csv 1024×720) ─────
+        // 판 + 위쪽 일시정지 표시 + 오른쪽 위 물음표 책(도움말) + [다시][계속][집]. 다시·집은 확인 창을 거친다.
+        const float PzW = 1024f, PzH = 720f;
+        RectTransform pauseArt, pauseResume;
+        static Vector2 ZP(float x, float y, float w, float h) => new Vector2(x + w * 0.5f - PzW * 0.5f, PzH * 0.5f - (y + h * 0.5f));
+        static Sprite Pz(string n) => UIArt.Get("Pause/" + n);
+
+        bool ShowPauseArt()
+        {
+            if (pauseArt != null) { Select(pauseResume != null ? pauseResume.GetComponent<Button>() : null); return true; }
+            if (Pz("Panel") == null || Pz("Header") == null || Pz("BtnResume") == null || Pz("BtnRetry") == null || Pz("BtnHome") == null) return false;
+
+            foreach (Transform c in pausePanel.transform) c.gameObject.SetActive(false); // 예전 일시정지 창 숨김
+            pauseArt = UIArt.NewRect(pausePanel.transform, "ArtPause", Vector2.zero, new Vector2(PzW, PzH));
+            UIArt.NewImage(pauseArt, "Panel", Pz("Panel"), ZP(32f, 76f, 960f, 620f), new Vector2(960f, 620f), true);
+            UIArt.NewImage(pauseArt, "Header", Pz("Header"), ZP(382f, 12f, 260f, 260f), new Vector2(260f, 260f));
+
+            var help = Pz("BtnHelp");
+            if (help != null)
+            {
+                var hb = UIArt.NewButton(pauseArt, "Help", help, ZP(832f, 12f, 168f, 168f), new Vector2(168f, 168f));
+                hb.onClick.AddListener(HelpPopup.Open);
+            }
+            var retry = UIArt.NewButton(pauseArt, "Retry", Pz("BtnRetry"), ZP(147f, 362f, 190f, 182f), new Vector2(190f, 182f));
+            retry.onClick.AddListener(AskRestart);
+            var resume = UIArt.NewButton(pauseArt, "Resume", Pz("BtnResume"), ZP(380f, 342f, 264f, 222f), new Vector2(264f, 222f));
+            resume.onClick.AddListener(() => lm.Resume());
+            pauseResume = resume.GetComponent<RectTransform>();
+            var home = UIArt.NewButton(pauseArt, "Home", Pz("BtnHome"), ZP(687f, 362f, 190f, 182f), new Vector2(190f, 182f));
+            home.onClick.AddListener(AskHome);
+
+            StartCoroutine(Breathe(pauseResume));
+            Select(resume);
+            return true;
+        }
+
+        IEnumerator Breathe(RectTransform rt)
+        {
+            while (rt != null)
+            {
+                rt.localScale = Vector3.one * (1f + 0.03f * Mathf.Sin(Time.unscaledTime * 3f));
+                yield return null;
+            }
         }
 
         // ───── 게임오버 창 아트 (Art/Resources/UI/GameOver/Panel·RedX·BtnRetry·BtnShop·BtnHome, 960×640) ─────
