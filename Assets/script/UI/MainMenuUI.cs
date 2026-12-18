@@ -54,8 +54,9 @@ namespace CleanBloom
         public void Show(GameObject panel)
         {
             mainPanel.SetActive(panel == mainPanel);
-            levelSelectPanel.SetActive(panel == levelSelectPanel);
+            levelSelectPanel.SetActive(panel == levelSelectPanel || panel == shopPanel); // 상점은 장소 선택 위에 뜨는 팝업
             shopPanel.SetActive(panel == shopPanel);
+            if (panel == shopPanel) shopPanel.transform.SetAsLastSibling();
         }
 
         void AskQuit()

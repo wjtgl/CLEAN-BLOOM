@@ -20,6 +20,8 @@ namespace CleanBloom
         public Button resumeButton;
         public Button pauseRestartButton;
         public Button pauseHomeButton;
+        [Tooltip("일시정지 창 오른쪽 위 X = 계속하기")]
+        public Button pauseCloseButton;
         [Tooltip("화면 오른쪽 위 일시정지 버튼(선택)")]
         public Button pauseOpenButton;
 
@@ -48,6 +50,7 @@ namespace CleanBloom
             resumeButton.onClick.AddListener(() => lm.Resume());
             pauseRestartButton.onClick.AddListener(AskRestart);
             pauseHomeButton.onClick.AddListener(AskHome);
+            if (pauseCloseButton != null) pauseCloseButton.onClick.AddListener(() => lm.Resume());
             if (pauseOpenButton != null) pauseOpenButton.onClick.AddListener(() => lm.Pause());
 
             continueButton.onClick.AddListener(() => lm.ContinueWithoutTimer());

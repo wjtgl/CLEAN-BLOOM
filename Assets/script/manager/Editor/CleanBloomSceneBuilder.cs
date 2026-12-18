@@ -226,14 +226,15 @@ namespace CleanBloom.EditorTools
             var levelBack = IconBtn(levelPanel, "BackButton", "back", "slot", SubButtonCol, Dark, new Vector2(0f, 0f), new Vector2(50, 50), new Vector2(130, 110), out _);
             var openShop = IconBtn(levelPanel, "ShopButton", "cart", "slot", Gold, Dark, new Vector2(0.5f, 0f), new Vector2(0, 50), new Vector2(200, 120), out _);
 
-            // ── 상점
-            var shopPanel = Stretch(UI("ShopPanel", canvas.transform));
-            var shopBg = Img(shopPanel, "Box", Panel);
-            shopBg.sprite = Shape("slot");
-            Place(shopBg.rectTransform, C, Vector2.zero, new Vector2(1400, 880));
+            // ── 상점 팝업 (Art/UI/Popup: 바탕, X, 이전/다음). 장소 선택 화면 위에 뜸
+            var shopPanel = Stretch(UI("ShopPopup", canvas.transform));
+            var shopDim = Img(shopPanel, "Dim", new Color(0f, 0f, 0f, 0.45f));
+            Stretch(shopDim.rectTransform);
+            var shopBg = PopupBase(shopPanel, "Base", new Vector2(1400, 880), 1f);
             var shopTitle = IconImg(shopPanel, "CartIcon", "cart", Gold);
-            Place(shopTitle.rectTransform, C, new Vector2(-600, 360), new Vector2(90, 90));
-            var shopCoin = CoinCounter(shopPanel, C, new Vector2(640, 360), Dark);
+            Place(shopTitle.rectTransform, C, new Vector2(-560, 330), new Vector2(100, 100));
+            var shopCoin = CoinCounter(shopPanel, C, new Vector2(330, 330), Dark);
+            var shopClose = PopupButton(shopPanel, "CloseButton", "Close", null, C, new Vector2(640, 380), new Vector2(120, 120));
 
             var shopUI = shopPanel.gameObject.AddComponent<ShopUI>();
             shopUI.coinText = shopCoin;
@@ -243,45 +244,52 @@ namespace CleanBloom.EditorTools
             shopUI.coinEmptySprite = Icon("coin_empty");
             shopUI.coinColor = Color.white;                 // 컬러 아이콘은 원래 색 그대로
             shopUI.coinLackColor = new Color(1f, 1f, 1f, 0.85f);
-            shopUI.rowNormal = new Color(0.2f, 0.45f, 0.35f, 0.06f);
+            shopUI.rowNormal = new Color(0.2f, 0.45f, 0.35f, 0.07f);
             shopUI.rowSelected = new Color(1f, 0.85f, 0.3f, 0.4f);
             shopUI.stageOff = new Color(0.2f, 0.35f, 0.3f, 0.18f);
             shopUI.capPreview = new Color(0.45f, 0.85f, 0.6f, 0.35f);
             shopUI.capOn = new Color(0.4f, 0.8f, 0.55f);
+            shopUI.rowsPerPage = 2;
             string[] equipIcons = { "bag", "mop", "tank", "nozzle" };
             shopUI.rows = new ShopRow[4];
             for (int i = 0; i < 4; i++)
             {
-                float y = 210f - 140f * i;
-                var row = new ShopRow { type = (UpgradeType)i, stagePips = new Image[2], priceCoins = new Image[2] };
+                float y = 120f - 240f * (i % 2); // 한 쪽에 2줄
+                var rowRoot = Place(UI("Row" + i, shopPanel), C, new Vector2(0, y), new Vector2(1180, 200));
+                var row = new ShopRow { root = rowRoot.gameObject, type = (UpgradeType)i, stagePips = new Image[2], priceCoins = new Image[2] };
 
-                row.rowHighlight = Img(shopPanel, "Row" + i, new Color(0.2f, 0.45f, 0.35f, 0.06f));
+                row.rowHighlight = Img(rowRoot, "Highlight", new Color(0.2f, 0.45f, 0.35f, 0.07f));
                 row.rowHighlight.sprite = Shape("slot");
                 row.rowHighlight.raycastTarget = false;
-                Place(row.rowHighlight.rectTransform, C, new Vector2(0, y), new Vector2(1300, 120));
+                Stretch(row.rowHighlight.rectTransform);
 
-                row.icon = IconImg(shopPanel, "Equip" + i, equipIcons[i], Color.white);
-                Place(row.icon.rectTransform, C, new Vector2(-570, y), new Vector2(96, 96));
+                row.icon = IconImg(rowRoot, "Equip", equipIcons[i], Color.white);
+                Place(row.icon.rectTransform, C, new Vector2(-480, 0), new Vector2(140, 140));
 
                 for (int p = 0; p < 2; p++)
                 {
-                    row.stagePips[p] = IconImg(shopPanel, "Stage" + i + "_" + p, "slot", Color.white);
-                    Place(row.stagePips[p].rectTransform, C, new Vector2(-440 + 56 * p, y), new Vector2(44, 44));
+                    row.stagePips[p] = IconImg(rowRoot, "Stage" + p, "slot", Color.white);
+                    Place(row.stagePips[p].rectTransform, C, new Vector2(-340 + 60 * p, 45), new Vector2(46, 46));
                 }
-
-                row.capacity = MakePips(shopPanel, "Capacity" + i, C, new Vector2(-40, y), new Vector2(480, 60), 46, 10, Shape("slot"), TextAnchor.MiddleLeft);
+                row.capacity = MakePips(rowRoot, "Capacity", C, new Vector2(-120, -30), new Vector2(440, 60), 50, 10, Shape("slot"), TextAnchor.MiddleCenter);
 
                 for (int c = 0; c < 2; c++)
                 {
-                    row.priceCoins[c] = IconImg(shopPanel, "Price" + i + "_" + c, "coin", Gold);
-                    Place(row.priceCoins[c].rectTransform, C, new Vector2(320 + 70 * c, y), new Vector2(60, 60));
+                    row.priceCoins[c] = IconImg(rowRoot, "Price" + c, "coin", Gold);
+                    Place(row.priceCoins[c].rectTransform, C, new Vector2(230 + 80 * c, 0), new Vector2(72, 72));
                 }
 
-                row.plusButton = IconBtn(shopPanel, "Plus" + i, "plus", "slot", ButtonCol, Color.white, C, new Vector2(570, y), new Vector2(110, 100), out row.plusIcon);
+                row.plusButton = IconBtn(rowRoot, "Plus", "plus", "slot", ButtonCol, Color.white, C, new Vector2(470, 0), new Vector2(130, 120), out row.plusIcon);
                 shopUI.rows[i] = row;
             }
-            shopUI.confirmButton = IconBtn(shopPanel, "ConfirmButton", "check", "dot", ButtonCol, Color.white, C, new Vector2(0, -350), new Vector2(130, 130), out shopUI.confirmIcon);
-            var shopBack = IconBtn(shopPanel, "BackButton", "back", "slot", SubButtonCol, Dark, C, new Vector2(-590, -350), new Vector2(130, 110), out _);
+            shopUI.prevButton = PopupButton(shopPanel, "PrevButton", "Previous", "Previous_Disabled", C, new Vector2(-560, -330), new Vector2(120, 120));
+            shopUI.nextButton = PopupButton(shopPanel, "NextButton", "Next", "Next_Disabled", C, new Vector2(560, -330), new Vector2(120, 120));
+            shopUI.prevOn = PopupSprite("Previous");
+            shopUI.prevOff = PopupSprite("Previous_Disabled");
+            shopUI.nextOn = PopupSprite("Next");
+            shopUI.nextOff = PopupSprite("Next_Disabled");
+            shopUI.confirmButton = IconBtn(shopPanel, "ConfirmButton", "check", "dot", ButtonCol, Color.white, C, new Vector2(0, -330), new Vector2(130, 130), out shopUI.confirmIcon);
+            var shopBack = shopClose; // X = 상점 닫기 → 장소 선택
 
             // ── 종료 확인 + 연결
             var confirm = MakeConfirm(canvas.transform);
@@ -770,8 +778,9 @@ namespace CleanBloom.EditorTools
             ui.homeIcon = Icon("home");
 
             // 일시정지: 큰 일시정지 그림 + [재생] [다시] [집]
-            var pause = Modal(canvas, "PausePanel", new Vector2(720, 520), out var pBox);
+            var pause = PopupModal(canvas, "PausePopup", new Vector2(760, 520), out var pBox);
             ui.pausePanel = pause.gameObject;
+            ui.pauseCloseButton = PopupButton(pBox, "CloseButton", "Close", null, C, new Vector2(340, 220), new Vector2(110, 110)); // X = 계속하기
             Place(IconImg(pBox, "PauseIcon", "pause_btn", Color.white).rectTransform, C, new Vector2(0, 140), new Vector2(150, 150));
             ui.resumeButton = IconBtn(pBox, "Resume", "play", "dot", ButtonCol, Color.white, C, new Vector2(0, -60), new Vector2(170, 170), out _);
             ui.pauseRestartButton = IconBtn(pBox, "Restart", "restart", "slot", SubButtonCol, Dark, C, new Vector2(-220, -60), new Vector2(120, 120), out _);
@@ -1061,6 +1070,79 @@ namespace CleanBloom.EditorTools
             t.rectTransform.sizeDelta = new Vector2(pip, pip);
             t.gameObject.SetActive(false);
             return new PipRow { container = rt, template = t };
+        }
+
+        const string PopupDir = "Assets/Art/UI/Popup";
+
+        /// <summary>팝업 아트: Assets/Art/UI/Popup/Popup_{name}.png. border(px)가 있으면 9-slice로 늘여도 모서리 유지.</summary>
+        static Sprite PopupSprite(string name, float border = 0f)
+        {
+            string path = PopupDir + "/Popup_" + name + ".png";
+            var ti = AssetImporter.GetAtPath(path) as TextureImporter;
+            if (ti == null)
+            {
+                Debug.LogWarning("[CleanBloom] 팝업 그림이 없어요: " + path);
+                return null;
+            }
+            var b = new Vector4(border, border, border, border);
+            if (ti.textureType != TextureImporterType.Sprite || ti.spriteBorder != b)
+            {
+                ti.textureType = TextureImporterType.Sprite;
+                ti.spriteImportMode = SpriteImportMode.Single;
+                ti.alphaIsTransparency = true;
+                ti.mipmapEnabled = false;
+                ti.spriteBorder = b;
+                ti.SaveAndReimport();
+            }
+            return AssetDatabase.LoadAssetAtPath<Sprite>(path);
+        }
+
+        /// <summary>팝업 바탕(초록 테두리 크림 판). 9-slice, cornerScale이 클수록 모서리가 작아짐.</summary>
+        static Image PopupBase(Transform parent, string name, Vector2 size, float cornerScale)
+        {
+            var img = Img(parent, name, Color.white);
+            img.sprite = PopupSprite("Base", 140f);
+            img.type = Image.Type.Sliced;
+            img.pixelsPerUnitMultiplier = cornerScale;
+            img.raycastTarget = true; // 뒤쪽 클릭 막기
+            Place(img.rectTransform, C, Vector2.zero, size);
+            return img;
+        }
+
+        /// <summary>팝업 버튼(X/이전/다음). disabledName이 있으면 비활성일 때 그 그림으로 바뀜.</summary>
+        static Button PopupButton(Transform parent, string name, string spriteName, string disabledName, Vector2 anchor, Vector2 pos, Vector2 size)
+        {
+            var img = Img(parent, name, Color.white);
+            img.sprite = PopupSprite(spriteName);
+            img.preserveAspect = true;
+            Place(img.rectTransform, anchor, pos, size);
+            var b = img.gameObject.AddComponent<Button>();
+            b.targetGraphic = img;
+            if (!string.IsNullOrEmpty(disabledName))
+            {
+                b.transition = Selectable.Transition.SpriteSwap;
+                var st = b.spriteState;
+                st.disabledSprite = PopupSprite(disabledName);
+                b.spriteState = st;
+            }
+            else
+            {
+                var cb = b.colors;
+                cb.highlightedColor = new Color(1f, 1f, 0.9f);
+                cb.pressedColor = new Color(0.85f, 0.85f, 0.85f);
+                b.colors = cb;
+            }
+            return b;
+        }
+
+        /// <summary>팝업 아트 바탕을 쓰는 모달. 반환값은 켜고 끌 루트(어두운 판).</summary>
+        static RectTransform PopupModal(Transform canvas, string name, Vector2 size, out Transform box)
+        {
+            var dim = Img(canvas, name, new Color(0, 0, 0, 0.55f));
+            Stretch(dim.rectTransform);
+            var b = PopupBase(dim.transform, "Base", size, 1.4f);
+            box = b.transform;
+            return dim.rectTransform;
         }
 
         /// <summary>화면을 어둡게 덮는 판 + 가운데 상자. 반환값은 켜고 끌 루트.</summary>
