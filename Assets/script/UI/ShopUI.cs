@@ -7,6 +7,8 @@ namespace CleanBloom
     [Serializable]
     public class ShopRow
     {
+        [Tooltip("행 전체(쪽 넘길 때 켜고 끔)")]
+        public GameObject root;
         public UpgradeType type;
         public Image icon;                  // 장비 그림
         public Image[] stagePips = new Image[2]; // 강화 단계 두 칸
@@ -32,6 +34,15 @@ namespace CleanBloom
         public Text coinText; // 숫자만
         public Button confirmButton;
         public Image confirmIcon;
+
+        [Header("쪽 넘기기(선택)")]
+        [Tooltip("이전/다음 버튼이 있으면 한 쪽에 이만큼씩 보여 줌. 버튼이 없으면 전부 보여 줌")]
+        public int rowsPerPage = 2;
+        public Button prevButton;
+        public Button nextButton;
+        [Tooltip("넘길 쪽이 있을 때(초록) / 없을 때(회색) 그림")]
+        public Sprite prevOn, prevOff, nextOn, nextOff;
+        int page;
 
         [Header("아이콘")]
         public Sprite plusSprite, checkSprite, coinSprite, coinEmptySprite;
@@ -59,12 +70,25 @@ namespace CleanBloom
                     rows[i].plusButton.onClick.AddListener(() => Select(index));
             }
             if (confirmButton != null) confirmButton.onClick.AddListener(Confirm);
+            if (prevButton != null) prevButton.onClick.AddListener(() => TurnPage(-1));
+            if (nextButton != null) nextButton.onClick.AddListener(() => TurnPage(+1));
             wired = true;
+        }
+
+        bool Paged => prevButton != null && nextButton != null && rowsPerPage > 0;
+        int PageCount => Paged ? Mathf.Max(1, (rows.Length + rowsPerPage - 1) / rowsPerPage) : 1;
+
+        void TurnPage(int dir)
+        {
+            page = Mathf.Clamp(page + dir, 0, PageCount - 1);
+            selected = -1;
+            Refresh();
         }
 
         void OnEnable()
         {
             selected = -1;
+            page = 0;
             SaveSystem.OnChanged += Refresh;
             Refresh();
         }
@@ -90,6 +114,16 @@ namespace CleanBloom
             Refresh();
         }
 
+        /// <summary>넘길 쪽이 있으면 초록, 없으면 회색 그림으로 직접 바꿈(버튼 전환 설정과 상관없이).</summary>
+        static void SetArrow(Button b, Sprite s)
+        {
+            if (b == null || s == null) return;
+            var img = b.targetGraphic as Image;
+            if (img == null) return;
+            img.sprite = s;
+            img.color = Color.white; // 회색 그림에 버튼 비활성 색이 또 덮이지 않게
+        }
+
         /// <summary>칸 수: 봉투·걸레·물통 = 용량, 노즐 = 분사 초(적을수록 빠름). 값은 CSV(DataManager).</summary>
         static int CapacityCount(UpgradeType t, int level) => ShopSystem.DisplayCount(t, level);
 
@@ -99,10 +133,24 @@ namespace CleanBloom
             int coins = SaveSystem.Data.coins;
             if (coinText != null) coinText.text = coins.ToString();
 
+            // 쪽 넘기기: 이번 쪽의 행만 보이고, 처음/끝 쪽에서는 이전/다음 버튼이 비활성(흐린 그림)
+            if (Paged)
+            {
+                bool canPrev = page > 0;
+                bool canNext = page < PageCount - 1;
+                prevButton.interactable = canPrev;
+                nextButton.interactable = canNext;
+                SetArrow(prevButton, canPrev ? prevOn : prevOff);
+                SetArrow(nextButton, canNext ? nextOn : nextOff);
+            }
+
             for (int i = 0; i < rows.Length; i++)
             {
                 var r = rows[i];
                 if (r == null) continue;
+                bool onPage = !Paged || i / rowsPerPage == page;
+                if (r.root != null && r.root.activeSelf != onPage) r.root.SetActive(onPage);
+                if (!onPage) continue;
                 int lvl = ShopSystem.Level(r.type);
                 bool max = ShopSystem.IsMax(r.type);
                 int price = ShopSystem.NextPrice(r.type);
