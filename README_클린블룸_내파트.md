@@ -3,7 +3,7 @@
 ## 실행과 조작
 Unity에서 `Assets/Scenes/MainMenu.unity`를 열고 플레이하거나 `Level1`부터 `Level4` 중 한 씬을 직접 실행한다. `SampleScene`은 개발과 기능 테스트용 기본 씬이다.
 
-각 레벨은 봉투를 든 상태로 시작한다. 키보드 윗줄이나 숫자 패드로 직접 도구를 바꾸고, 도구에 맞는 대상을 좌클릭한다.
+각 레벨은 봉투를 든 상태로 시작한다. 키보드 윗줄이나 숫자 패드로 직접 도구를 바꾸고, 도구에 맞는 대상을 조준한 뒤 작업 게이지가 찰 때까지 마우스 왼쪽 버튼을 누른다.
 
 | 키 | 도구 | 청소 대상 | 이용 시설 |
 |---|---|---|---|
@@ -12,7 +12,7 @@ Unity에서 `Assets/Scenes/MainMenu.unity`를 열고 플레이하거나 `Level1`
 | 3 | 물 분사기 | 마른 흙 등 물로 지우는 얼룩 | 급수대 |
 
 - 하단 테두리는 선택한 도구를, 조준점 아이콘은 대상에 필요한 도구나 시설을 보여 준다. 도구가 맞아야 대상이 밝아지고 작업을 시작할 수 있다.
-- 작업 중 다른 도구를 선택하면 작업이 멈춘다. 얼룩은 닦은 양이 남고 쓰레기 줍기와 시설 이용은 처음부터 다시 시작한다.
+- 기본 설정에서는 도중에 버튼을 놓거나 도구를 바꾸면 작업이 멈추고 게이지가 초기화된다.
 
 | 씬 | 장소 | 청소 대상 | 화로 | 급수대 |
 |---|---|---:|---:|---:|
@@ -42,14 +42,21 @@ Unity에서 `Assets/Scenes/MainMenu.unity`를 열고 플레이하거나 `Level1`
 | | ToolHolder | 선택한 도구와 작업 동작을 손에 표시 |
 | | EquipmentVisual | **업그레이드 단계마다 오브젝트 교체** |
 | script/Player/Interaction | Trash / Stain / Furnace / WaterStation | 쓰레기·얼룩·화로(2초)·급수대(3초) |
-| script/Effect | WaterSprayEffect | 분사 작업 중 노즐에서 얼룩까지 물방울 표시 |
+| script/Effect | WaterSprayEffect | 노즐의 물안개와 물방울, 얼룩에 튀는 물과 잔물결 |
+| | CleanFinishEffect | 완료 이모티콘, 별빛과 바닥 전체 반짝임 |
+| | CleaningParticles | 입자 모양, 수명과 크기, 투명도 제어 |
 | script/UI | MainMenuUI, LevelSelectUI, ShopUI, GameHUD, GameMenuUI, ConfirmDialog | 메인/종료, 레벨선택(잠금), 상점, HUD, 일시정지/5분경과/클리어 |
 | script/manager/Editor | CleanBloomSceneBuilder | 씬 자동 생성, 테스트 메뉴 |
 
+## 청소 효과
+3번 물 분사기로 굳은 얼룩을 청소할 때만 물이 나온다. 얼룩을 지우거나 쓰레기를 줍거나 화로에 넣으면 😀가 뜬다. 바닥의 쓰레기나 얼룩이 사라진 자리에는 별빛과 민트색 원이 퍼진다. 마지막 얼룩을 지우면 바닥 전체에 별빛이 한 번 지나간다.
+
+효과용 셰이더와 [😀 원본 SVG](https://discord.com/assets/f753793200a49ad6.svg)는 `Assets/Art/Effect`에, 런타임에서 불러오는 공용 머티리얼은 `Assets/Art/Resources/Effect`에 있다. 😀는 [Twemoji](https://github.com/twitter/twemoji) 그래픽으로, © Twitter, Inc. 및 기여자, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)이다. 게임에서 이모티콘 가장자리에 흰 테두리를 표시한다.
+
 ## 게임 규칙
 - 쓰레기를 주우면 봉투에 들어가고, **화로에 넣어야** 진행도가 오름
-- 걸레가 꽉 더러워지거나 물통이 비면 → **급수대 한 번 클릭 = 세척 + 물 채우기 동시에 (3초)**
-- 걸레/물은 얼룩을 다 지웠을 때만 1칸 사용. 중간에 멀어지면 닦은 양 유지
+- 급수대에서 걸레 세척과 물 채우기를 동시에 진행한다(기본 3초).
+- 걸레와 물은 얼룩을 다 지웠을 때만 한 칸 사용한다.
 - Esc = 일시정지 (계속 / 다시 시작 / 집 — 다시 시작·집은 확인 창)
 - 5분 지나면 이어하기(기본 선택) / 다시 시작 / 집. 이어해도 보상·해금 같음
 - 5분 안에 끝내면 꽃 도장

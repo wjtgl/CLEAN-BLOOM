@@ -48,6 +48,7 @@ namespace CleanBloom
         Quaternion thumbBase;
         float curl;
         WaterSprayEffect waterSpray;
+        CleanFinishEffect finishEffect;
 
         void Awake()
         {
@@ -65,6 +66,26 @@ namespace CleanBloom
             }
             if (thumb != null) thumbBase = thumb.localRotation;
             curl = curlOpen;
+        }
+
+        void OnEnable()
+        {
+            if (interactor != null) interactor.OnCompleted += ShowCompletion;
+        }
+
+        void OnDisable()
+        {
+            if (interactor != null) interactor.OnCompleted -= ShowCompletion;
+            waterSpray?.Stop();
+        }
+
+        void ShowCompletion(Interactable item)
+        {
+            if (item is WaterStation) return;
+            finishEffect ??= new CleanFinishEffect(transform);
+            finishEffect.Play(item, interactor.cam.transform);
+            if (item is Stain && LevelManager.Instance != null && LevelManager.Instance.FloorClean)
+                StartCoroutine(finishEffect.SweepFloor());
         }
 
         void LateUpdate()
@@ -134,7 +155,7 @@ namespace CleanBloom
             if (work != null && work.Tool == ToolKind.Spray && sprayer != null)
             {
                 waterSpray ??= new WaterSprayEffect(sprayer);
-                waterSpray.SprayAt(work.transform.position);
+                waterSpray.SprayAt(work);
             }
             else waterSpray?.Stop();
         }
