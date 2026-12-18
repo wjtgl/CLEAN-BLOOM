@@ -10,7 +10,7 @@ namespace CleanBloom
     /// 글자 없는 조작 도움말 팝업. 실행 중에 Art/Resources/UI/Help 그림으로 만든다.
     /// 윗줄: WASD → 이동 / ← 마우스 → + 눈 → 둘러보기 / Esc → 일시정지
     /// 아랫줄: 왼쪽 클릭 → 줍기 · 걸레질 · 물 뿌리기
-    /// 여는 곳: 메인 화면·일시정지 창의 책 버튼, F1. 닫기: X 또는 Esc.
+    /// 여는 곳: 메인 화면·일시정지 창의 도움말 버튼, H 키. 닫기: X 또는 Esc.
     /// </summary>
     public class HelpPopup : MonoBehaviour
     {
@@ -18,20 +18,21 @@ namespace CleanBloom
 
         public static bool IsOpen => instance != null && instance.gameObject.activeSelf;
 
-        public static bool F1Down
+        /// <summary>도움말 단축키 H (F1은 치트: 시간 1분 감소).</summary>
+        public static bool HotkeyDown
         {
             get
             {
 #if ENABLE_INPUT_SYSTEM
-                return Keyboard.current != null && Keyboard.current.f1Key.wasPressedThisFrame;
+                return Keyboard.current != null && Keyboard.current.hKey.wasPressedThisFrame;
 #else
-                return Input.GetKeyDown(KeyCode.F1);
+                return Input.GetKeyDown(KeyCode.H);
 #endif
             }
         }
 
-        /// <summary>도움말 여는 버튼 그림(펼친 책). 아트 책 → 임시 책 → 마우스 순.</summary>
-        public static Sprite ButtonSprite => UIArt.Get("Help/Common/Book") ?? UIArt.Get("Help/Help_Book") ?? UIArt.Get("Help/Help_Mouse");
+        /// <summary>도움말 여는 버튼 그림(물음표 책 Help_Icon). 없으면 펼친 책 → 마우스 순.</summary>
+        public static Sprite ButtonSprite => UIArt.Get("Help/Help_Icon") ?? UIArt.Get("Help/Common/Book") ?? UIArt.Get("Help/Help_Mouse");
 
         public static void Open()
         {

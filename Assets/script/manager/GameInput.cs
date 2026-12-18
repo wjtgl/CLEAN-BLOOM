@@ -48,12 +48,15 @@ namespace CleanBloom
         public static Vector2 Look => Mouse.current != null ? Mouse.current.delta.ReadValue() * 0.1f : Vector2.zero;
 
         public static bool PrimaryDown => Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame;
+        /// <summary>왼쪽 버튼을 누르고 있는 동안 true (꾹 눌러 작업).</summary>
+        public static bool PrimaryHeld => Mouse.current != null && Mouse.current.leftButton.isPressed;
         public static bool SecondaryDown => Mouse.current != null && Mouse.current.rightButton.wasPressedThisFrame;
         public static bool PauseDown => Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame;
 #else
         public static Vector2 Move => new Vector2(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical"));
         public static Vector2 Look => new Vector2(Input.GetAxis("Mouse X"), Input.GetAxis("Mouse Y"));
         public static bool PrimaryDown => Input.GetMouseButtonDown(0);
+        public static bool PrimaryHeld => Input.GetMouseButton(0);
         public static bool SecondaryDown => Input.GetMouseButtonDown(1);
         public static bool PauseDown => Input.GetKeyDown(KeyCode.Escape);
 #endif

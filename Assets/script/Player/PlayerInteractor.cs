@@ -4,9 +4,11 @@ using UnityEngine;
 namespace CleanBloom
 {
     /// <summary>
-    /// 화면 가운데 조준점으로 대상을 찾고, 좌클릭 한 번으로 작업을 끝까지 진행한다.
+    /// 화면 가운데 조준점으로 대상을 찾고, 좌클릭을 꾹 누르고 있는 동안 게이지가 찬다.
+    /// - 게이지가 다 차면 완료. 중간에 버튼을 떼면 게이지가 0으로 돌아간다(얼룩도 처음부터).
+    /// - 완료 후 다음 대상은 버튼을 한 번 뗐다가 다시 눌러야 시작(누른 채로 연달아 시작되지 않음).
     /// - 쓰레기: 줍기 / 얼룩: 걸레 또는 분사 / 화로: 봉투 비우기 / 급수대: 걸레 세척 + 물 보충
-    /// - 도구를 바꾸거나 범위 밖으로 나가면 중단(얼룩은 닦은 양 유지, 시설은 취소)
+    /// - 도구를 바꾸거나 범위 밖으로 나가도 중단되고 게이지가 초기화된다.
     /// </summary>
     public class PlayerInteractor : MonoBehaviour
     {
@@ -17,6 +19,9 @@ namespace CleanBloom
         [Tooltip("작업 중 이만큼 더 멀어지면 중단")]
         public float cancelExtraDistance = 0.4f;
         public LayerMask mask = ~0;
+        [Tooltip("켜면 꾹 누르기 방식(떼면 초기화). 끄면 예전처럼 한 번 클릭으로 끝까지 진행")]
+        public bool holdToWork = true;
+        bool waitRelease; // 완료 후 버튼을 뗄 때까지 새 작업을 시작하지 않음
 
         public Interactable Hovered { get; private set; }
         public Interactable Current { get; private set; }
@@ -54,10 +59,26 @@ namespace CleanBloom
             }
             UpdateHover();
 
-            if (Current != null)
-                Work();
-            else if (GameInput.PrimaryDown && Hovered != null)
-                TryStart(Hovered);
+            if (holdToWork)
+            {
+                bool held = GameInput.PrimaryHeld;
+                if (!held) waitRelease = false;
+
+                if (Current != null)
+                {
+                    if (!held) Cancel(Current, notify: false); // 중간에 떼면 초기화
+                    else Work();
+                }
+                else if (held && !waitRelease && Hovered != null)
+                    TryStart(Hovered, showBlocked: GameInput.PrimaryDown);
+            }
+            else
+            {
+                if (Current != null)
+                    Work();
+                else if (GameInput.PrimaryDown && Hovered != null)
+                    TryStart(Hovered, showBlocked: true);
+            }
         }
 
         void UpdateHover()
@@ -89,7 +110,7 @@ namespace CleanBloom
             if (it != null) it.SetHighlight(MatchesTool(it.Tool));
         }
 
-        void TryStart(Interactable it)
+        void TryStart(Interactable it, bool showBlocked)
         {
             if (!MatchesTool(it.Tool)) return;
 
@@ -100,9 +121,9 @@ namespace CleanBloom
                 it.SetHighlight(true);
                 it.OnWorkStarted(equipment);
             }
-            else
+            else if (showBlocked)
             {
-                OnBlocked?.Invoke(it, need);
+                OnBlocked?.Invoke(it, need); // 누르는 순간에만 안내(누르고 있는 동안 반복하지 않음)
             }
         }
 
@@ -129,6 +150,7 @@ namespace CleanBloom
             if (it.progress >= 1f)
             {
                 Current = null;
+                waitRelease = true;
                 it.progress = 0f;
                 if (it != Hovered) it.SetHighlight(false);
                 it.OnWorkCompleted(equipment);
@@ -136,13 +158,17 @@ namespace CleanBloom
             }
         }
 
-        void Cancel(Interactable it)
+        void Cancel(Interactable it, bool notify = true)
         {
             Current = null;
             it.OnWorkCancelled();
-            if (!it.keepProgressWhenInterrupted) it.progress = 0f;
+            if (holdToWork || !it.keepProgressWhenInterrupted)
+            {
+                it.progress = 0f;
+                it.OnWorkProgress(0f); // 얼룩 크기 등 원래대로
+            }
             if (it != Hovered) it.SetHighlight(false);
-            OnCancelled?.Invoke(it);
+            if (notify) OnCancelled?.Invoke(it);
         }
 
         Vector3 ClosestPoint(Interactable it)

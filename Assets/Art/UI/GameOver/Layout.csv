@@ -1,0 +1,8 @@
+variant,file,left,top,width,height
+Both,Panel.png,0,132,960,508
+Both,RedX.png,350,46,260,260
+WithShop,BtnRetry.png,126,342,224,204
+WithShop,BtnShop.png,390,362,180,164
+WithShop,BtnHome.png,632,362,180,164
+RetryHome,BtnRetry.png,218,342,224,204
+RetryHome,BtnHome.png,540,362,180,164

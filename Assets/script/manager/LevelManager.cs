@@ -174,6 +174,14 @@ namespace CleanBloom
             SetState(PlayState.Playing);
         }
 
+        /// <summary>치트: 남은 시간을 줄인다(0 이하가 되면 다음 프레임에 게임오버).</summary>
+        public void CheatReduceTime(float seconds)
+        {
+            if (State != PlayState.Playing || TimerDisabled) return;
+            Remaining = Mathf.Max(0f, Remaining - seconds);
+            Debug.Log($"[Cheat] 남은 시간 {Mathf.CeilToInt(Remaining)}초");
+        }
+
         void EnterTimeOver()
         {
             Time.timeScale = 0f;

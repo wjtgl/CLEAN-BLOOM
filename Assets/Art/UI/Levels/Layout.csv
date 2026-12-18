@@ -1,0 +1,11 @@
+file,left,top,width,height
+Background.png,0,0,1920,1080
+Cards/Map1_Complete.png,80,288,410,504
+Cards/Map2_Selected.png,530,258,410,504
+Cards/Map3_Locked.png,980,288,410,504
+Cards/Map4_Locked.png,1430,288,410,504
+Parts/Pointer.png,704,189,62,52
+Parts/Back.png,64,879,134,134
+Parts/BtnShop.png,870,853,180,164
+Parts/Wallet.png,1600,56,238,80
+Parts/Coin.png,1552,42,108,108

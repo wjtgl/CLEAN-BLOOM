@@ -77,7 +77,7 @@ namespace CleanBloom
             var s = HelpPopup.ButtonSprite;
             if (box == null || s == null || box.transform.Find("HelpButton") != null) return;
             var size = box.rectTransform.sizeDelta;
-            var b = UIArt.NewButton(box.transform, "HelpButton", s, new Vector2(-size.x * 0.5f + 120f, size.y * 0.5f - 85f), new Vector2(160f, 80f)); // 펼친 책
+            var b = UIArt.NewButton(box.transform, "HelpButton", s, new Vector2(-size.x * 0.5f + 95f, size.y * 0.5f - 95f), new Vector2(110f, 110f)); // 물음표 책
             b.onClick.AddListener(HelpPopup.Open);
         }
 
@@ -139,13 +139,13 @@ namespace CleanBloom
         {
             if (lm == null) return;
 
-            // 도움말: F1로 열기(플레이 중이면 일시정지 후), Esc로 닫기
+            // 도움말: H로 열기(플레이 중이면 일시정지 후), Esc로 닫기
             if (HelpPopup.IsOpen)
             {
                 if (GameInput.PauseDown) HelpPopup.Close();
                 return;
             }
-            if (HelpPopup.F1Down && (lm.State == PlayState.Playing || lm.State == PlayState.Paused))
+            if (HelpPopup.HotkeyDown && (lm.State == PlayState.Playing || lm.State == PlayState.Paused))
             {
                 if (lm.State == PlayState.Playing) lm.Pause();
                 HelpPopup.Open();
@@ -167,10 +167,53 @@ namespace CleanBloom
             if (pauseOpenButton != null) pauseOpenButton.gameObject.SetActive(s == PlayState.Playing);
 
             if (s == PlayState.Paused) Select(resumeButton);
-            if (s == PlayState.TimeOver) Select(continueButton); // 이어하기가 먼저 선택
+            if (s == PlayState.TimeOver)
+            {
+                if (ShowGameOverArt()) StartCoroutine(PopIn(gameOverArt, 0.95f)); // 게임오버 아트(다시·상점·집)
+                else Select(continueButton); // 아트가 없으면 예전 창: 이어하기가 먼저 선택
+            }
             if (s == PlayState.Clearing) StartCoroutine(ClearBurstRoutine());
             if (s == PlayState.Cleared) StartCoroutine(FillClear());
             if (s != PlayState.Paused) HelpPopup.Close();
+        }
+
+        // ───── 게임오버 창 아트 (Art/Resources/UI/GameOver/Panel·RedX·BtnRetry·BtnShop·BtnHome, 960×640) ─────
+        // 5분이 지나면 게임오버: 빨간 X + [다시][상점][집]. Layout.csv(WithShop) 좌표 그대로, 버튼은 실제로 눌린다.
+        const float GoW = 960f, GoH = 640f;
+        RectTransform gameOverArt;
+        static Vector2 GP(float x, float y, float w, float h) => new Vector2(x + w * 0.5f - GoW * 0.5f, GoH * 0.5f - (y + h * 0.5f));
+
+        static Sprite G(string n) => UIArt.Get("GameOver/" + n);
+
+        bool ShowGameOverArt()
+        {
+            if (gameOverArt != null) return true;
+            var panel = G("Panel");
+            if (panel == null || G("RedX") == null || G("BtnRetry") == null || G("BtnShop") == null || G("BtnHome") == null) return false;
+
+            foreach (Transform c in timeOverPanel.transform) c.gameObject.SetActive(false); // 예전 5분 경과 창 숨김
+            gameOverArt = UIArt.NewRect(timeOverPanel.transform, "ArtGameOver", Vector2.zero, new Vector2(GoW, GoH));
+            UIArt.NewImage(gameOverArt, "Panel", panel, GP(0f, 132f, 960f, 508f), new Vector2(960f, 508f), true);
+            var x = UIArt.NewImage(gameOverArt, "RedX", G("RedX"), GP(350f, 46f, 260f, 260f), new Vector2(260f, 260f));
+            StartCoroutine(Wobble(x.rectTransform));
+
+            var retry = UIArt.NewButton(gameOverArt, "Retry", G("BtnRetry"), GP(126f, 342f, 224f, 204f), new Vector2(224f, 204f));
+            retry.onClick.AddListener(() => lm.Restart());
+            var shop = UIArt.NewButton(gameOverArt, "Shop", G("BtnShop"), GP(390f, 362f, 180f, 164f), new Vector2(180f, 164f));
+            shop.onClick.AddListener(() => lm.GoShop());
+            var home = UIArt.NewButton(gameOverArt, "Home", G("BtnHome"), GP(632f, 362f, 180f, 164f), new Vector2(180f, 164f));
+            home.onClick.AddListener(() => lm.GoLevelSelect());
+            Select(retry);
+            return true;
+        }
+
+        IEnumerator Wobble(RectTransform rt)
+        {
+            while (rt != null)
+            {
+                rt.localRotation = Quaternion.Euler(0f, 0f, Mathf.Sin(Time.unscaledTime * 3f) * 6f);
+                yield return null;
+            }
         }
 
         // ───── 완료 창 아트 (Art/Resources/UI/Clear/Clear_{Timed|Normal}_{1|2}.png, 960×912) ─────
