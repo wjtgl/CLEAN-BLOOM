@@ -1,0 +1,68 @@
+using System;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
+
+namespace CleanBloom
+{
+    /// <summary>
+    /// 재시작/집/종료를 한 번 더 묻는 창. 글자 대신 동작 아이콘 + 체크(확인) / X(취소).
+    /// 이 컴포넌트는 항상 켜져 있는 오브젝트에 두고, 실제 창은 자식(root)으로 둔다.
+    /// </summary>
+    public class ConfirmDialog : MonoBehaviour
+    {
+        [Tooltip("켜고 끌 창(자식). 비우면 첫 번째 자식")]
+        public GameObject root;
+        public Image actionIcon;
+        public Button yesButton;
+        public Button noButton;
+
+        Action onYes;
+        Action onNo;
+
+        public bool IsOpen => root != null && root.activeSelf;
+
+        void Awake()
+        {
+            if (root == null && transform.childCount > 0) root = transform.GetChild(0).gameObject;
+            yesButton.onClick.AddListener(Yes);
+            noButton.onClick.AddListener(Cancel);
+            root.SetActive(false);
+        }
+
+        public void Show(Sprite icon, Action yes, Action no = null)
+        {
+            if (actionIcon != null)
+            {
+                actionIcon.sprite = icon;
+                actionIcon.enabled = icon != null;
+            }
+            onYes = yes;
+            onNo = no;
+            root.SetActive(true);
+            transform.SetAsLastSibling();
+            if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(noButton.gameObject);
+        }
+
+        void Yes()
+        {
+            var a = onYes;
+            Close();
+            a?.Invoke();
+        }
+
+        public void Cancel()
+        {
+            var a = onNo;
+            Close();
+            a?.Invoke();
+        }
+
+        void Close()
+        {
+            onYes = null;
+            onNo = null;
+            root.SetActive(false);
+        }
+    }
+}

@@ -1,0 +1,288 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace CleanBloom
+{
+    /// <summary>
+    /// 아이콘과 칸(점)만으로 상태를 보여 주는 칸 줄. template(꺼진 Image)를 복제해 쓴다.
+    /// </summary>
+    [Serializable]
+    public class PipRow
+    {
+        public RectTransform container;
+        public Image template;
+        readonly List<Image> pips = new List<Image>();
+
+        public void Set(int count, int filled, Color on, Color off)
+        {
+            if (container == null || template == null) return;
+            while (pips.Count < count)
+            {
+                var img = UnityEngine.Object.Instantiate(template, container);
+                img.gameObject.SetActive(true);
+                pips.Add(img);
+            }
+            for (int i = 0; i < pips.Count; i++)
+            {
+                bool show = i < count;
+                if (pips[i].gameObject.activeSelf != show) pips[i].gameObject.SetActive(show);
+                if (show) pips[i].color = i < filled ? on : off;
+            }
+        }
+    }
+
+    /// <summary>
+    /// 글자 없는 플레이 화면.
+    /// 왼쪽 위: 청소한 양(점) + 바닥 완료 체크 / 오른쪽 위: 5조각 시계 /
+    /// 아래: 봉투·걸레·물통 아이콘과 칸, 지금 쓸 도구에만 진한 테두리 /
+    /// 가운데: 조준점, 작업 원, 조준한 대상의 도구 아이콘, 필요한 시설 아이콘 깜박임.
+    /// </summary>
+    public class GameHUD : MonoBehaviour
+    {
+        public PlayerEquipment equipment;
+        public PlayerInteractor interactor;
+
+        [Header("진행도")]
+        public PipRow progressPips;
+        public Image floorCheck;
+
+        [Header("시계")]
+        public Image timerFill;          // Filled Radial360
+        public Image timerOffIcon;       // 이어하기(시계 없음) 때 표시
+        public RectTransform timerRoot;
+
+        [Header("장비 칸")]
+        public RectTransform bagGroup, mopGroup, waterGroup;
+        public Graphic bagFrame, mopFrame, waterFrame;
+        public PipRow bagPips, mopPips, waterPips;
+
+        [Header("가운데")]
+        public Image workRing;
+        public Image toolHintIcon;
+        public Image needIcon;
+
+        [Header("아이콘")]
+        public Sprite handIcon, mopIcon, sprayIcon, flameIcon, dropIcon, checkIcon, bagIcon, pauseIcon;
+
+        [Header("색")]
+        public Color doneColor = new Color(0.55f, 0.95f, 0.8f);
+        public Color emptyColor = new Color(1f, 1f, 1f, 0.25f);
+        public Color bagColor = new Color(1f, 0.6f, 0.2f);
+        public Color dirtyColor = new Color(0.55f, 0.35f, 0.2f);
+        public Color cleanColor = new Color(0.6f, 0.95f, 0.85f);
+        public Color waterColor = new Color(0.4f, 0.7f, 1f);
+        public Color timerColor = new Color(0.55f, 0.95f, 0.8f);
+        public Color timerWarnColor = new Color(1f, 0.6f, 0.25f);
+        public Color frameIdle = new Color(1f, 1f, 1f, 0.12f);
+        public Color frameActive = new Color(1f, 0.85f, 0.3f, 1f);
+        public Color flameColor = new Color(1f, 0.55f, 0.2f);
+        public Color dropColor = new Color(0.4f, 0.7f, 1f);
+
+        float needTimer;
+        float floorFlash;
+        RectTransform shakeTarget;
+        float shakeTimer;
+        Vector2 shakeBase;
+        Vector3 timerBaseScale = Vector3.one;
+
+        void Start()
+        {
+            if (equipment == null) equipment = FindFirstObjectByType<PlayerEquipment>();
+            if (interactor == null) interactor = FindFirstObjectByType<PlayerInteractor>();
+            if (interactor != null)
+            {
+                interactor.OnBlocked += HandleBlocked;
+                interactor.OnCancelled += HandleCancelled;
+            }
+            if (LevelManager.Instance != null)
+                LevelManager.Instance.OnFloorCleaned += HandleFloorCleaned;
+            if (timerRoot != null) timerBaseScale = timerRoot.localScale;
+            if (needIcon != null) needIcon.enabled = false;
+            if (floorCheck != null) floorCheck.enabled = false;
+        }
+
+        void OnDestroy()
+        {
+            if (interactor != null)
+            {
+                interactor.OnBlocked -= HandleBlocked;
+                interactor.OnCancelled -= HandleCancelled;
+            }
+            if (LevelManager.Instance != null)
+                LevelManager.Instance.OnFloorCleaned -= HandleFloorCleaned;
+        }
+
+        // ───── 이벤트 → 그림 신호 ─────
+
+        void HandleBlocked(Interactable it, NeedHint need)
+        {
+            switch (need)
+            {
+                case NeedHint.Furnace:
+                    ShowNeed(flameIcon, flameColor);
+                    Shake(bagGroup);
+                    break;
+                case NeedHint.WaterStation:
+                    ShowNeed(dropIcon, dropColor);
+                    Shake(it is Stain s && s.type == StainType.Spray ? waterGroup : mopGroup);
+                    break;
+                case NeedHint.AllGood:
+                    ShowNeed(checkIcon, doneColor);
+                    break;
+                case NeedHint.Nothing:
+                    ShowNeed(bagIcon, emptyColor);
+                    Shake(bagGroup);
+                    break;
+            }
+        }
+
+        void HandleCancelled(Interactable it) => ShowNeed(pauseIcon, Color.white);
+
+        void HandleFloorCleaned() => floorFlash = 1.2f;
+
+        void ShowNeed(Sprite icon, Color c)
+        {
+            if (needIcon == null || icon == null) return;
+            needIcon.sprite = icon;
+            needIcon.color = new Color(1f, 1f, 1f, Mathf.Max(0.6f, c.a)); // 컬러 아이콘은 원래 색 그대로
+            needTimer = 1.6f;
+        }
+
+        void Shake(RectTransform rt)
+        {
+            if (rt == null) return;
+            if (shakeTarget != null) shakeTarget.anchoredPosition = shakeBase;
+            shakeTarget = rt;
+            shakeBase = rt.anchoredPosition;
+            shakeTimer = 0.45f;
+        }
+
+        // ───── 매 프레임 ─────
+
+        void Update()
+        {
+            float dt = Time.unscaledDeltaTime;
+            var lm = LevelManager.Instance;
+
+            // 진행도: 끝낸 만큼 민트색 점
+            if (lm != null)
+            {
+                progressPips.Set(lm.Total, lm.Done, doneColor, emptyColor);
+                if (floorCheck != null)
+                {
+                    floorCheck.enabled = lm.FloorClean;
+                    if (floorFlash > 0f)
+                    {
+                        floorFlash -= dt;
+                        floorCheck.rectTransform.localScale = Vector3.one * (1f + 0.6f * Mathf.Clamp01(floorFlash));
+                    }
+                }
+                UpdateTimer(lm);
+            }
+
+            // 장비 칸
+            if (equipment != null)
+            {
+                bagPips.Set(equipment.BagCapacity, equipment.BagCount, bagColor, emptyColor);
+                mopPips.Set(equipment.MopCapacity, equipment.MopDirt, dirtyColor, cleanColor);
+                waterPips.Set(equipment.WaterCapacity, equipment.Water, waterColor, emptyColor);
+            }
+
+            // 지금 쓸 도구에만 진한 테두리
+            ToolKind? tool = interactor != null ? interactor.ActiveTool : null;
+            SetFrame(bagFrame, tool == ToolKind.Hand || tool == ToolKind.Furnace);
+            SetFrame(mopFrame, tool == ToolKind.Mop || tool == ToolKind.WaterStation);
+            SetFrame(waterFrame, tool == ToolKind.Spray || tool == ToolKind.WaterStation);
+
+            // 작업 원
+            bool working = interactor != null && interactor.Current != null;
+            if (workRing != null)
+            {
+                workRing.enabled = working;
+                if (working) workRing.fillAmount = interactor.CurrentProgress;
+            }
+
+            // 조준한 대상의 도구 아이콘
+            if (toolHintIcon != null)
+            {
+                Sprite s = null;
+                if (!working && interactor != null && interactor.Hovered != null)
+                    s = ToolSprite(interactor.Hovered.Tool);
+                toolHintIcon.enabled = s != null;
+                if (s != null) toolHintIcon.sprite = s;
+            }
+
+            // 필요한 시설 아이콘(깜박임). 봉투에만 남았으면 화로 아이콘을 계속 보여 줌
+            if (needIcon != null)
+            {
+                bool onlyBagLeft = lm != null && equipment != null && equipment.BagCount > 0
+                                   && lm.Total - lm.Done == equipment.BagCount && lm.CanPlay;
+                if (needTimer > 0f)
+                {
+                    needTimer -= dt;
+                    needIcon.enabled = true;
+                    float pulse = 1f + 0.15f * Mathf.Sin(Time.unscaledTime * 14f);
+                    needIcon.rectTransform.localScale = Vector3.one * pulse;
+                }
+                else if (onlyBagLeft && !working)
+                {
+                    needIcon.enabled = true;
+                    needIcon.sprite = flameIcon;
+                    needIcon.color = Color.white;
+                    needIcon.rectTransform.localScale = Vector3.one * (1f + 0.1f * Mathf.Sin(Time.unscaledTime * 5f));
+                }
+                else needIcon.enabled = false;
+            }
+
+            // 흔들기
+            if (shakeTarget != null)
+            {
+                shakeTimer -= dt;
+                if (shakeTimer <= 0f)
+                {
+                    shakeTarget.anchoredPosition = shakeBase;
+                    shakeTarget = null;
+                }
+                else shakeTarget.anchoredPosition = shakeBase + new Vector2(Mathf.Sin(Time.unscaledTime * 60f) * 10f, 0f);
+            }
+        }
+
+        void UpdateTimer(LevelManager lm)
+        {
+            if (timerFill == null) return;
+            if (timerOffIcon != null) timerOffIcon.enabled = lm.TimerDisabled;
+            if (lm.TimerDisabled)
+            {
+                timerFill.fillAmount = 0f;
+                return;
+            }
+            timerFill.fillAmount = Mathf.Clamp01(lm.Remaining / Mathf.Max(1f, lm.timeLimit));
+            bool warn = lm.Remaining <= 60f;
+            timerFill.color = warn ? timerWarnColor : timerColor;
+            if (timerRoot != null)
+                timerRoot.localScale = warn && lm.CanPlay
+                    ? timerBaseScale * (1f + 0.04f * Mathf.Sin(Time.unscaledTime * 3f))
+                    : timerBaseScale;
+        }
+
+        Sprite ToolSprite(ToolKind t)
+        {
+            switch (t)
+            {
+                case ToolKind.Hand: return handIcon;
+                case ToolKind.Mop: return mopIcon;
+                case ToolKind.Spray: return sprayIcon;
+                case ToolKind.Furnace: return flameIcon;
+                case ToolKind.WaterStation: return dropIcon;
+            }
+            return null;
+        }
+
+        void SetFrame(Graphic g, bool active)
+        {
+            if (g != null) g.color = active ? frameActive : frameIdle;
+        }
+    }
+}

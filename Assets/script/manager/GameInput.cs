@@ -1,0 +1,41 @@
+using UnityEngine;
+#if ENABLE_INPUT_SYSTEM
+using UnityEngine.InputSystem;
+#endif
+
+namespace CleanBloom
+{
+    /// <summary>
+    /// 새 Input System(Unity 6 기본)과 옛 Input Manager 둘 다 동작하도록 감싼 입력.
+    /// 액션 에셋 없이 키보드/마우스를 직접 읽는다.
+    /// </summary>
+    public static class GameInput
+    {
+#if ENABLE_INPUT_SYSTEM
+        public static Vector2 Move
+        {
+            get
+            {
+                var k = Keyboard.current;
+                if (k == null) return Vector2.zero;
+                float x = (k.dKey.isPressed ? 1f : 0f) - (k.aKey.isPressed ? 1f : 0f);
+                float y = (k.wKey.isPressed ? 1f : 0f) - (k.sKey.isPressed ? 1f : 0f);
+                return new Vector2(x, y);
+            }
+        }
+
+        /// <summary>옛 Input의 Mouse X/Y 축과 비슷한 크기로 맞춘 마우스 이동량.</summary>
+        public static Vector2 Look => Mouse.current != null ? Mouse.current.delta.ReadValue() * 0.1f : Vector2.zero;
+
+        public static bool PrimaryDown => Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame;
+        public static bool SecondaryDown => Mouse.current != null && Mouse.current.rightButton.wasPressedThisFrame;
+        public static bool PauseDown => Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame;
+#else
+        public static Vector2 Move => new Vector2(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical"));
+        public static Vector2 Look => new Vector2(Input.GetAxis("Mouse X"), Input.GetAxis("Mouse Y"));
+        public static bool PrimaryDown => Input.GetMouseButtonDown(0);
+        public static bool SecondaryDown => Input.GetMouseButtonDown(1);
+        public static bool PauseDown => Input.GetKeyDown(KeyCode.Escape);
+#endif
+    }
+}

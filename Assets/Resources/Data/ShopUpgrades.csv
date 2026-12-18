@@ -1,0 +1,13 @@
+﻿item_id,item_name_ko,level,cost_coins,capacity,work_action,work_seconds,station_action,station_seconds
+BAG,수거 봉투,0,0,3,PICKUP,3.0,FURNACE,2.0
+BAG,수거 봉투,1,1,4,PICKUP,2.5,FURNACE,1.9
+BAG,수거 봉투,2,2,5,PICKUP,2.0,FURNACE,1.8
+MOP,걸레,0,0,3,WIPE,5.0,RINSE,3.0
+MOP,걸레,1,1,4,WIPE,4.5,RINSE,2.8
+MOP,걸레,2,2,5,WIPE,4.0,RINSE,2.6
+TANK,물통,0,0,2,NONE,0.0,REFILL,3.0
+TANK,물통,1,1,3,NONE,0.0,REFILL,2.8
+TANK,물통,2,2,4,NONE,0.0,REFILL,2.6
+NOZZLE,분사 노즐,0,0,0,SPRAY,6.0,NONE,0.0
+NOZZLE,분사 노즐,1,1,0,SPRAY,5.0,NONE,0.0
+NOZZLE,분사 노즐,2,2,0,SPRAY,4.0,NONE,0.0
