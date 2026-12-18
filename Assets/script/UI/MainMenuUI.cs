@@ -97,6 +97,13 @@ namespace CleanBloom
             titlePlay = play.GetComponent<RectTransform>();
             var exit = UIArt.NewButton(mainPanel.transform, "TitleExit", T("BtnExit"), TP(1728f, 902f, 124f, 120f), new Vector2(124f, 120f));
             exit.onClick.AddListener(AskQuit);
+
+            // 왼쪽 아래 물음표 책 = 도움말 (이름이 HelpButton이라 아래 기본 도움말 버튼은 만들지 않음)
+            if (T("BtnHelp") != null)
+            {
+                var help = UIArt.NewButton(mainPanel.transform, "HelpButton", T("BtnHelp"), TP(35f, 892f, 160f, 160f), new Vector2(160f, 160f));
+                help.onClick.AddListener(HelpPopup.Open);
+            }
         }
 
         /// <summary>로고·버튼 아래 은은한 그림자(Title/Shadow_{name}, 사방 40px 여백, 아래로 12).</summary>

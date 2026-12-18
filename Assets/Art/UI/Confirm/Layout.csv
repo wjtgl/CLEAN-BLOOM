@@ -1,0 +1,7 @@
+variant,part,left,top,width,height
+Both,Panel,0,0,768,544
+WithQuestion,Home_or_Retry_or_Exit,257,62,176,176
+WithQuestion,Question,436,67,104,166
+IconOnly,Home_or_Retry_or_Exit,296,62,176,176
+Both,Yes,96,229,256,256
+Both,No,416,229,256,256
