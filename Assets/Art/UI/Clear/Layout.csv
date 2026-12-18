@@ -1,0 +1,6 @@
+asset,x_from_left,y_from_top,width,height
+PanelTimed_or_PanelNormal,0,0,960,912
+Reward1_or_Reward2,256,380,448,151
+BtnRetry,148,615,180,164
+BtnShop,390,615,180,164
+BtnHome,632,615,180,164

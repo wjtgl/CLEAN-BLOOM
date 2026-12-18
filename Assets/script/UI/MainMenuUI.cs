@@ -40,10 +40,27 @@ namespace CleanBloom
             else Show(mainPanel);
             GameSession.OpenShopOnMenu = false;
             GameSession.OpenLevelSelectOnMenu = false;
+
+            // 도움말 버튼(펼친 책): 메인 화면 왼쪽 아래
+            var s = HelpPopup.ButtonSprite;
+            if (s != null && mainPanel.transform.Find("HelpButton") == null)
+            {
+                var b = UIArt.NewButton(mainPanel.transform, "HelpButton", s, Vector2.zero, new Vector2(220f, 110f)); // 펼친 책(가로 2:1)
+                var rt = b.GetComponent<RectTransform>();
+                rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0f, 0f);
+                rt.anchoredPosition = new Vector2(40f, 30f);
+                b.onClick.AddListener(HelpPopup.Open);
+            }
         }
 
         void Update()
         {
+            if (HelpPopup.IsOpen)
+            {
+                if (GameInput.PauseDown) HelpPopup.Close();
+                return;
+            }
+            if (HelpPopup.F1Down) { HelpPopup.Open(); return; }
             if (!GameInput.PauseDown) return;
             if (confirm != null && confirm.IsOpen) confirm.Cancel();
             else if (shopPanel.activeSelf) Show(levelSelectPanel);

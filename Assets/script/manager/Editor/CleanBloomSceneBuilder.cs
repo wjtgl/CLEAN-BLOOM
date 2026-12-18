@@ -1163,9 +1163,7 @@ namespace CleanBloom.EditorTools
             var holder = Stretch(UI("ConfirmDialog", canvas));
             var window = Img(holder, "Window", new Color(0, 0, 0, 0.6f));
             Stretch(window.rectTransform);
-            var box = Img(window.transform, "Box", Panel);
-            box.sprite = Shape("slot");
-            Place(box.rectTransform, C, Vector2.zero, new Vector2(620, 440));
+            var box = PopupBase(window.transform, "Box", new Vector2(620, 440), 1.6f); // 초록 테두리 팝업
             var icon = IconImg(box.transform, "ActionIcon", "restart", Color.white);
             Place(icon.rectTransform, C, new Vector2(0, 90), new Vector2(150, 150));
             var yes = IconBtn(box.transform, "Yes", "check", "dot", ButtonCol, Color.white, C, new Vector2(-130, -110), new Vector2(140, 140), out _);
@@ -1174,6 +1172,7 @@ namespace CleanBloom.EditorTools
             var cd = holder.gameObject.AddComponent<ConfirmDialog>();
             cd.root = window.gameObject;
             cd.actionIcon = icon;
+            cd.box = box;
             cd.yesButton = yes;
             cd.noButton = no;
             window.gameObject.SetActive(false);

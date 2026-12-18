@@ -14,6 +14,10 @@ namespace CleanBloom
         [Tooltip("켜고 끌 창(자식). 비우면 첫 번째 자식")]
         public GameObject root;
         public Image actionIcon;
+        [Tooltip("창 바탕(비우면 root 아래 'Box'). 팝업 테두리 그림으로 바꿔 씀")]
+        public Image box;
+        [Tooltip("팝업 테두리 모서리 크기(클수록 작아짐)")]
+        public float popupCornerScale = 1.6f;
         public Button yesButton;
         public Button noButton;
 
@@ -27,7 +31,26 @@ namespace CleanBloom
             if (root == null && transform.childCount > 0) root = transform.GetChild(0).gameObject;
             yesButton.onClick.AddListener(Yes);
             noButton.onClick.AddListener(Cancel);
+            ApplyPopupBase();
             root.SetActive(false);
+        }
+
+        /// <summary>바탕을 초록 테두리 팝업 그림(Art/Resources/UI/Popup/Popup_Base)으로. 그림이 없으면 그대로.</summary>
+        void ApplyPopupBase()
+        {
+            if (box == null && root != null)
+            {
+                var t = root.transform.Find("Box");
+                if (t != null) box = t.GetComponent<Image>();
+            }
+            if (box == null) return;
+            var tex = Resources.Load<Texture2D>("UI/Popup/Popup_Base");
+            if (tex == null) return;
+            box.sprite = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f, 0,
+                SpriteMeshType.FullRect, new Vector4(140f, 140f, 140f, 140f));
+            box.type = Image.Type.Sliced;
+            box.pixelsPerUnitMultiplier = popupCornerScale;
+            box.color = Color.white;
         }
 
         public void Show(Sprite icon, Action yes, Action no = null)

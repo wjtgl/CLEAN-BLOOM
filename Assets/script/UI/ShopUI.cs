@@ -20,6 +20,7 @@ namespace CleanBloom
         public Image rowHighlight;          // 선택된 행 강조(선택)
         [Tooltip("이 장비의 단계별 모양(선택). 고르면 다음 단계 모양 미리보기")]
         public EquipmentVisual preview;
+        [System.NonSerialized] public Image[] artCapacity; // 아트 레이아웃용 용량 칸
     }
 
     /// <summary>
@@ -61,8 +62,14 @@ namespace CleanBloom
         int selected = -1;
         bool wired;
 
+        [Header("아트 레이아웃 (Art/Resources/UI/Shop/Shop_Static + Layout.csv 좌표)")]
+        public bool useArtLayout = true;
+        bool artMode;
+        Sprite artLevelOn, artLevelOff, artCap;
+
         void Awake()
         {
+            if (useArtLayout) ApplyArtLayout(); // 그림이 있으면 기존 상점 UI를 아트 레이아웃으로 교체
             for (int i = 0; i < rows.Length; i++)
             {
                 int index = i;
@@ -103,6 +110,7 @@ namespace CleanBloom
         void Select(int i)
         {
             if (ShopSystem.IsMax(rows[i].type)) return;
+            if (artMode && selected == i) { Confirm(); return; } // 아트 레이아웃: + 를 한 번 더 누르면 구매
             selected = (selected == i) ? -1 : i;
             Refresh();
         }
@@ -158,6 +166,11 @@ namespace CleanBloom
 
                 if (r.rowHighlight != null) r.rowHighlight.color = isSel ? rowSelected : rowNormal;
 
+                if (artMode)
+                {
+                    RefreshArtRow(r, lvl, isSel);
+                }
+                else
                 for (int p = 0; p < r.stagePips.Length; p++)
                 {
                     if (r.stagePips[p] == null) continue;
@@ -167,7 +180,8 @@ namespace CleanBloom
                 }
 
                 int cur = CapacityCount(r.type, lvl);
-                if (isSel)
+                if (artMode) { }
+                else if (isSel)
                 {
                     int next = CapacityCount(r.type, lvl + 1);
                     // 봉투/걸레/물통: 새 칸이 흐리게 / 노즐: 줄어들 칸이 흐리게
@@ -195,6 +209,7 @@ namespace CleanBloom
                 if (r.plusButton != null) r.plusButton.interactable = !max;
 
                 if (r.preview != null) r.preview.SetPreview(isSel ? lvl + 1 : -1);
+                if (artMode && r.plusIcon != null && !isSel) r.plusIcon.rectTransform.localScale = Vector3.one;
             }
 
             if (confirmButton != null)
@@ -208,6 +223,124 @@ namespace CleanBloom
                     if (confirmIcon != null) confirmIcon.color = afford ? Color.white : new Color(1f, 1f, 1f, 0.3f);
                 }
             }
+        }
+    
+        // ───────── 아트 레이아웃 ─────────
+        // 바탕 Shop_Static(1536×1100: 판·카트·줄·장비 그림·지갑·뒤로)을 깔고,
+        // Layout.csv 좌표(왼쪽 위 기준)에 단계 2칸·용량 칸·가격 코인·+ 를 올린다.
+        // 단계: 주황(산 단계)/회색, 용량: 민트(선택 중이면 늘어날 칸이 흐리게), 가격: 코인(있음)/점선(모자람).
+        // + 를 누르면 미리보기(+ 가 톡톡), 한 번 더 누르면 구매. 왼쪽 아래 화살표 = 닫기.
+
+        const float ArtW = 1536f, ArtH = 1100f;
+        static Vector2 P(float x, float y) => new Vector2(x - ArtW * 0.5f, ArtH * 0.5f - y);
+
+        void ApplyArtLayout()
+        {
+            var bg = UIArt.Get("Shop/Shop_Static");
+            artLevelOn = UIArt.Get("Equip/Equip_Trash");
+            artLevelOff = UIArt.Get("Equip/Equip_Empty");
+            artCap = UIArt.Get("Equip/Equip_Clean");
+            var coin = UIArt.Get("Shop/icon_coin");
+            var coinEmpty = UIArt.Get("Shop/icon_coin_empty");
+            var plus = UIArt.Get("Shop/icon_plus");
+            var check = UIArt.Get("Shop/icon_check");
+            if (bg == null || artLevelOn == null || artLevelOff == null || artCap == null ||
+                coin == null || coinEmpty == null || plus == null || check == null) return;
+            if (transform.Find("ArtShop") != null) return;
+
+            // 어두운 판이 없던 예전 씬이면 하나 만듦
+            if (transform.Find("Dim") == null)
+            {
+                var dimRt = UIArt.NewRect(transform, "Dim", Vector2.zero, Vector2.zero);
+                dimRt.anchorMin = Vector2.zero; dimRt.anchorMax = Vector2.one;
+                var dim = dimRt.gameObject.AddComponent<Image>();
+                dim.color = new Color(0f, 0f, 0f, 0.45f);
+                dimRt.SetAsFirstSibling();
+            }
+
+            // 기존 상점 UI 숨김(어두운 판만 남김)
+            foreach (Transform c in transform)
+                if (c.name != "Dim") c.gameObject.SetActive(false);
+
+            var root = UIArt.NewRect(transform, "ArtShop", Vector2.zero, new Vector2(ArtW, ArtH));
+            root.localScale = Vector3.one * 0.92f; // 1920×1080 화면에 맞춤
+            var back = UIArt.NewImage(root, "Static", bg, Vector2.zero, new Vector2(ArtW, ArtH), true);
+            back.preserveAspect = false;
+
+            coinText = UIArt.NewText(root, "Coins", "0", 64, P(1276f, 217f), new Vector2(170f, 90f), UIArt.DarkGreen);
+
+            plusSprite = plus;
+            checkSprite = check;
+            coinSprite = coin;
+            coinEmptySprite = coinEmpty;
+            coinColor = Color.white;
+            coinLackColor = Color.white;
+
+            float[] ys = { 361f, 523f, 685f, 847f };
+            rows = new ShopRow[4];
+            for (int i = 0; i < 4; i++)
+            {
+                float y = ys[i];
+                var r = new ShopRow { type = (UpgradeType)i, stagePips = new Image[2], priceCoins = new Image[2], artCapacity = new Image[7] };
+                for (int p = 0; p < 2; p++)
+                    r.stagePips[p] = UIArt.NewImage(root, "Level" + i + "_" + p, artLevelOff, P(361f + 58f * p, y), new Vector2(46f, 46f));
+                for (int k = 0; k < r.artCapacity.Length; k++)
+                    r.artCapacity[k] = UIArt.NewImage(root, "Capacity" + i + "_" + k, artCap, P(565f + 68f * k, y), new Vector2(52f, 52f));
+                for (int c = 0; c < 2; c++)
+                    r.priceCoins[c] = UIArt.NewImage(root, "Cost" + i + "_" + c, coinEmpty, P(1096f + 82f * c, y), new Vector2(66f, 66f));
+                r.plusButton = UIArt.NewButton(root, "Plus" + i, plus, P(1337f, y), new Vector2(86f, 86f));
+                r.plusIcon = (Image)r.plusButton.targetGraphic;
+                rows[i] = r;
+            }
+
+            // 왼쪽 아래 뒤로 화살표(그림에 있음) 위에 투명 버튼 → 상점 닫기
+            var backBtnImg = UIArt.NewImage(root, "BackButton", null, P(210f, 977f), new Vector2(100f, 100f), true);
+            backBtnImg.color = new Color(1f, 1f, 1f, 0f);
+            var backBtn = backBtnImg.gameObject.AddComponent<Button>();
+            backBtn.onClick.AddListener(CloseShop);
+
+            prevButton = null;
+            nextButton = null;
+            confirmButton = null;
+            confirmIcon = null;
+            artMode = true;
+        }
+
+        void RefreshArtRow(ShopRow r, int lvl, bool isSel)
+        {
+            for (int p = 0; p < r.stagePips.Length; p++)
+            {
+                var img = r.stagePips[p];
+                if (img == null) continue;
+                bool on = p < lvl || (isSel && p == lvl);
+                img.sprite = on ? artLevelOn : artLevelOff;
+                img.color = (isSel && p == lvl) ? new Color(1f, 1f, 1f, 0.5f) : Color.white; // 살 단계는 흐린 주황
+            }
+
+            int cur = CapacityCount(r.type, lvl);
+            int next = isSel ? CapacityCount(r.type, lvl + 1) : cur;
+            int count = Mathf.Max(cur, next);
+            int solid = Mathf.Min(cur, next);
+            for (int k = 0; k < r.artCapacity.Length; k++)
+            {
+                var img = r.artCapacity[k];
+                bool show = k < count;
+                img.gameObject.SetActive(show);
+                if (show) img.color = k < solid ? Color.white : new Color(1f, 1f, 1f, 0.4f); // 늘어날(노즐은 줄어들) 칸은 흐리게
+            }
+        }
+
+        void Update()
+        {
+            if (!artMode || selected < 0 || rows[selected].plusIcon == null) return;
+            rows[selected].plusIcon.rectTransform.localScale = Vector3.one * (1f + 0.1f * Mathf.Abs(Mathf.Sin(Time.unscaledTime * 6f)));
+        }
+
+        void CloseShop()
+        {
+            var menu = FindFirstObjectByType<MainMenuUI>();
+            if (menu != null) menu.Show(menu.levelSelectPanel);
+            else gameObject.SetActive(false);
         }
     }
 }

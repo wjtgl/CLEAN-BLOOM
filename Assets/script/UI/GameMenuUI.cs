@@ -61,8 +61,73 @@ namespace CleanBloom
             clearShopButton.onClick.AddListener(() => lm.GoShop());
             clearHomeButton.onClick.AddListener(() => lm.GoLevelSelect());
 
+            // 새 아트: 일시정지 창 도움말 버튼, 5분 경과·완료 창 팝업 테두리, 완료 창 코인 표시
+            AddHelpButton();
+            UIArt.ApplyPopup(UIArt.FindBox(timeOverPanel), 1.4f);
+            EnsureClearExtras();
+
             lm.OnStateChanged += Refresh;
             Refresh(lm.State);
+        }
+
+        // ───── 도움말 ─────
+        void AddHelpButton()
+        {
+            var box = UIArt.FindBox(pausePanel);
+            var s = HelpPopup.ButtonSprite;
+            if (box == null || s == null || box.transform.Find("HelpButton") != null) return;
+            var size = box.rectTransform.sizeDelta;
+            var b = UIArt.NewButton(box.transform, "HelpButton", s, new Vector2(-size.x * 0.5f + 120f, size.y * 0.5f - 85f), new Vector2(160f, 80f)); // 펼친 책
+            b.onClick.AddListener(HelpPopup.Open);
+        }
+
+        // ───── 완료 표시: 받은 코인 +N, 지갑 합계, 완료 순간 큰 체크 ─────
+        Text clearPlusText, clearTotalText;
+        RectTransform clearBurst;
+
+        void EnsureClearExtras()
+        {
+            var box = UIArt.FindBox(clearPanel);
+            UIArt.ApplyPopup(box, 1.4f);
+            Transform parent = box != null ? box.transform : clearPanel.transform;
+            var coinS = UIArt.Get("Shop/icon_coin");
+            if (coinS == null) return;
+
+            // 받은 코인: 코인 줄 아래 "+2"
+            float rowY = clearCoinRow != null ? clearCoinRow.anchoredPosition.y : 40f;
+            clearPlusText = UIArt.NewText(parent, "RewardPlus", "+0", 72, new Vector2(0f, rowY - 100f), new Vector2(300f, 90f),
+                new Color(0.95f, 0.6f, 0.1f));
+            // 지갑 합계: 오른쪽 위 코인 + 숫자
+            var size = box != null ? box.rectTransform.sizeDelta : new Vector2(820f, 640f);
+            var wallet = UIArt.NewRect(parent, "Wallet", new Vector2(size.x * 0.5f - 150f, size.y * 0.5f - 80f), new Vector2(200f, 80f));
+            UIArt.NewImage(wallet, "Coin", coinS, new Vector2(-55f, 0f), new Vector2(70f, 70f));
+            clearTotalText = UIArt.NewText(wallet, "Total", "0", 56, new Vector2(30f, 0f), new Vector2(120f, 80f), UIArt.DarkGreen, TextAnchor.MiddleLeft);
+
+            // 완료 순간 화면 가운데 큰 체크(완료 창이 뜨기 전 연출)
+            var check = UIArt.Get("Shop/icon_check");
+            if (check != null)
+            {
+                var img = UIArt.NewImage(transform, "ClearBurst", check, Vector2.zero, new Vector2(320f, 320f));
+                clearBurst = img.rectTransform;
+                img.gameObject.SetActive(false);
+            }
+        }
+
+        IEnumerator ClearBurstRoutine()
+        {
+            if (clearBurst == null) yield break;
+            clearBurst.gameObject.SetActive(true);
+            clearBurst.SetAsLastSibling();
+            float t = 0f;
+            while (lm != null && lm.State == PlayState.Clearing)
+            {
+                t += Time.unscaledDeltaTime * 3f;
+                float k = Mathf.Clamp01(t);
+                float sc = k < 0.7f ? k / 0.7f * 1.2f : Mathf.Lerp(1.2f, 1f, (k - 0.7f) / 0.3f);
+                clearBurst.localScale = Vector3.one * sc;
+                yield return null;
+            }
+            clearBurst.gameObject.SetActive(false);
         }
 
         void OnDestroy()
@@ -72,7 +137,22 @@ namespace CleanBloom
 
         void Update()
         {
-            if (lm == null || !GameInput.PauseDown) return;
+            if (lm == null) return;
+
+            // 도움말: F1로 열기(플레이 중이면 일시정지 후), Esc로 닫기
+            if (HelpPopup.IsOpen)
+            {
+                if (GameInput.PauseDown) HelpPopup.Close();
+                return;
+            }
+            if (HelpPopup.F1Down && (lm.State == PlayState.Playing || lm.State == PlayState.Paused))
+            {
+                if (lm.State == PlayState.Playing) lm.Pause();
+                HelpPopup.Open();
+                return;
+            }
+
+            if (!GameInput.PauseDown) return;
 
             if (confirm != null && confirm.IsOpen) confirm.Cancel();
             else if (lm.State == PlayState.Playing) lm.Pause();
@@ -88,16 +168,81 @@ namespace CleanBloom
 
             if (s == PlayState.Paused) Select(resumeButton);
             if (s == PlayState.TimeOver) Select(continueButton); // 이어하기가 먼저 선택
+            if (s == PlayState.Clearing) StartCoroutine(ClearBurstRoutine());
             if (s == PlayState.Cleared) StartCoroutine(FillClear());
+            if (s != PlayState.Paused) HelpPopup.Close();
+        }
+
+        // ───── 완료 창 아트 (Art/Resources/UI/Clear/Clear_{Timed|Normal}_{1|2}.png, 960×912) ─────
+        // Timed = 5분 안에 완료(꽃 메달), Normal = 이어하기로 완료(체크). 숫자 = 받은 코인 수.
+        // 버튼은 그림에 그려져 있고, Layout.csv 좌표에 투명 버튼을 올린다.
+        const float ClearW = 960f, ClearH = 912f;
+        RectTransform clearArt;
+        Image clearArtImage;
+
+        static Vector2 CP(float x, float y, float w, float h) => new Vector2(x + w * 0.5f - ClearW * 0.5f, ClearH * 0.5f - (y + h * 0.5f));
+
+        bool ShowClearArt()
+        {
+            int coins = Mathf.Clamp(lm.LastReward, 1, 2);
+            var sprite = UIArt.Get("Clear/Clear_" + (lm.LastStamp ? "Timed" : "Normal") + "_" + coins);
+            if (sprite == null) return false;
+
+            if (clearArt == null)
+            {
+                // 기존 완료 창 내용 숨김(어두운 판만 남김)
+                foreach (Transform c in clearPanel.transform) c.gameObject.SetActive(false);
+                clearArt = UIArt.NewRect(clearPanel.transform, "ArtClear", Vector2.zero, new Vector2(ClearW, ClearH));
+                clearArt.localScale = Vector3.one * 0.95f;
+                clearArtImage = UIArt.NewImage(clearArt, "Panel", sprite, Vector2.zero, new Vector2(ClearW, ClearH), true);
+                clearArtImage.preserveAspect = false;
+
+                ArtButton("Retry", CP(148f, 615f, 180f, 164f), () => lm.Restart());
+                ArtButton("Shop", CP(390f, 615f, 180f, 164f), () => lm.GoShop());
+                ArtButton("Home", CP(632f, 615f, 180f, 164f), () => lm.GoLevelSelect());
+            }
+            clearArtImage.sprite = sprite;
+            return true;
+        }
+
+        void ArtButton(string name, Vector2 pos, UnityEngine.Events.UnityAction onClick)
+        {
+            var img = UIArt.NewImage(clearArt, "Btn" + name, null, pos, new Vector2(180f, 164f), true);
+            img.color = new Color(1f, 1f, 1f, 0f); // 그림 위 투명 버튼
+            var b = img.gameObject.AddComponent<Button>();
+            b.onClick.AddListener(onClick);
+        }
+
+        IEnumerator PopIn(RectTransform rt, float baseScale)
+        {
+            float t = 0f;
+            while (t < 1f)
+            {
+                t += Time.unscaledDeltaTime * 3.5f;
+                float k = Mathf.Clamp01(t);
+                rt.localScale = Vector3.one * baseScale * (k < 0.7f ? Mathf.Lerp(0.6f, 1.08f, k / 0.7f) : Mathf.Lerp(1.08f, 1f, (k - 0.7f) / 0.3f));
+                yield return null;
+            }
         }
 
         IEnumerator FillClear()
         {
+            if (ShowClearArt())
+            {
+                yield return PopIn(clearArt, 0.95f);
+                yield break;
+            }
+
             if (clearStampIcon != null) clearStampIcon.gameObject.SetActive(lm.LastStamp);
             if (clearUnlockBadge != null) clearUnlockBadge.SetActive(lm.LastUnlockedLevel >= 0);
             Select(clearRetryButton);
 
-            // 코인이 하나씩 튀어나옴
+            int total = SaveSystem.Data.coins;
+            int before = total - lm.LastReward;
+            if (clearPlusText != null) clearPlusText.text = "+" + lm.LastReward;
+            if (clearTotalText != null) clearTotalText.text = before.ToString();
+
+            // 코인이 하나씩 튀어나오고 지갑 숫자가 올라감
             if (clearCoinRow != null && clearCoinTemplate != null)
             {
                 clearCoinTemplate.gameObject.SetActive(false);
@@ -105,6 +250,7 @@ namespace CleanBloom
                 {
                     var c = Instantiate(clearCoinTemplate, clearCoinRow);
                     c.gameObject.SetActive(true);
+                    if (clearTotalText != null) clearTotalText.text = (before + i + 1).ToString();
                     float t = 0f;
                     while (t < 1f)
                     {

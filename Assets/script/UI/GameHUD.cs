@@ -187,16 +187,30 @@ namespace CleanBloom
                 UpdateTimer(lm);
             }
 
-            // 장비 칸
+            // 지금 쓸 도구
+            ToolKind? tool = interactor != null ? interactor.ActiveTool : null;
+
+            // 장비 칸 (아트 바가 있으면 아트, 없으면 예전 점)
             if (equipment != null)
             {
-                bagPips.Set(equipment.BagCapacity, equipment.BagCount, bagColor, emptyColor);
-                mopPips.Set(equipment.MopCapacity, equipment.MopDirt, dirtyColor, cleanColor);
-                waterPips.Set(equipment.WaterCapacity, equipment.Water, waterColor, emptyColor);
+                EnsureArtEquip();
+                if (artBag != null)
+                {
+                    bool relayout = false;
+                    relayout |= UpdateEquipBar(artBag, equipment.BagCapacity, equipment.BagCount, sTrash, sEmpty, equipment.BagFull, tool == ToolKind.Hand || tool == ToolKind.Furnace);
+                    relayout |= UpdateEquipBar(artMop, equipment.MopCapacity, equipment.MopDirt, sDirty, sClean, equipment.MopFull, tool == ToolKind.Mop || tool == ToolKind.WaterStation);
+                    relayout |= UpdateEquipBar(artTank, equipment.WaterCapacity, equipment.Water, sWater, sEmpty, equipment.WaterEmpty, tool == ToolKind.Spray || tool == ToolKind.WaterStation);
+                    if (relayout) LayoutEquipBars();
+                }
+                else
+                {
+                    bagPips.Set(equipment.BagCapacity, equipment.BagCount, bagColor, emptyColor);
+                    mopPips.Set(equipment.MopCapacity, equipment.MopDirt, dirtyColor, cleanColor);
+                    waterPips.Set(equipment.WaterCapacity, equipment.Water, waterColor, emptyColor);
+                }
             }
 
-            // 지금 쓸 도구에만 진한 테두리
-            ToolKind? tool = interactor != null ? interactor.ActiveTool : null;
+            // 지금 쓸 도구에만 진한 테두리(예전 점 칸용)
             SetFrame(bagFrame, tool == ToolKind.Hand);
             SetFrame(mopFrame, tool == ToolKind.Mop);
             SetFrame(waterFrame, tool == ToolKind.Spray);
@@ -260,6 +274,153 @@ namespace CleanBloom
 
         [Header("꽃 시계 자동 교체")]
         public float artTimerSize = 230f;
+
+        // ───── 장비 바 (봉투 / 걸레 / 물통) ─────
+        // 그림: Assets/Art/Resources/UI/Equip/Equip_*.png
+        // 봉투: 담은 만큼 주황(Trash), 빈 칸 회색(Empty) / 걸레: 더러운 만큼 갈색(Dirty), 깨끗한 칸 민트(Clean)
+        // 물통: 남은 물만큼 파랑(Water), 빈 칸 회색. 가득 차거나(봉투·걸레) 비면(물통) 아이콘에 빨간 ! 표시.
+        // 원본 비율(480×128, 3칸)에서 잰 배치를 높이 기준으로 늘이므로 업그레이드로 4~5칸이 돼도 맞음.
+
+        [Header("장비 바")]
+        public float equipBarHeight = 96f;
+        public float equipBarGap = 28f;
+
+        class ArtEquipBar
+        {
+            public RectTransform root;
+            public Image icon, alert;
+            public readonly List<Image> slots = new List<Image>();
+            public int cap = -1;
+            public float scale = 1f;
+        }
+
+        ArtEquipBar artBag, artMop, artTank;
+        Sprite sTrash, sClean, sDirty, sWater, sEmpty;
+        bool equipArtTried;
+
+        void EnsureArtEquip()
+        {
+            if (equipArtTried) return;
+            equipArtTried = true;
+            var barS = LoadUISprite("Equip/Equip_Bar", new Vector4(64f, 0f, 64f, 0f));
+            var bagI = LoadUISprite("Equip/Equip_Bag", Vector4.zero);
+            var mopI = LoadUISprite("Equip/Equip_Mop", Vector4.zero);
+            var tankI = LoadUISprite("Equip/Equip_Tank", Vector4.zero);
+            var alertS = LoadUISprite("Equip/Equip_Alert", Vector4.zero);
+            sTrash = LoadUISprite("Equip/Equip_Trash", Vector4.zero);
+            sClean = LoadUISprite("Equip/Equip_Clean", Vector4.zero);
+            sDirty = LoadUISprite("Equip/Equip_Dirty", Vector4.zero);
+            sWater = LoadUISprite("Equip/Equip_Water", Vector4.zero);
+            sEmpty = LoadUISprite("Equip/Equip_Empty", Vector4.zero);
+            if (barS == null || bagI == null || mopI == null || tankI == null || alertS == null ||
+                sTrash == null || sClean == null || sDirty == null || sWater == null || sEmpty == null) return;
+            if (bagGroup == null || mopGroup == null || waterGroup == null) return;
+
+            artBag = MakeEquipBar(bagGroup, barS, bagI, alertS);
+            artMop = MakeEquipBar(mopGroup, barS, mopI, alertS);
+            artTank = MakeEquipBar(waterGroup, barS, tankI, alertS);
+        }
+
+        ArtEquipBar MakeEquipBar(RectTransform group, Sprite barS, Sprite iconS, Sprite alertS)
+        {
+            foreach (Transform c in group) c.gameObject.SetActive(false); // 예전 테두리/점 숨김
+            float h = equipBarHeight;
+            var b = new ArtEquipBar { root = group };
+
+            var bar = NewChildImage(group, "ArtBar", barS);
+            bar.type = Image.Type.Sliced;
+            bar.pixelsPerUnitMultiplier = 128f / h;
+            var brt = bar.rectTransform;
+            brt.anchorMin = Vector2.zero; brt.anchorMax = Vector2.one;
+            brt.offsetMin = Vector2.zero; brt.offsetMax = Vector2.zero;
+
+            b.icon = NewChildImage(group, "ArtIcon", iconS);
+            b.icon.preserveAspect = true;
+            PlaceLeft(b.icon.rectTransform, h * 0.72f, 0f, h * 0.9f);
+
+            b.alert = NewChildImage(group, "ArtAlert", alertS);
+            PlaceLeft(b.alert.rectTransform, h * 1.05f, -h * 0.22f, h * 0.32f);
+            b.alert.enabled = false;
+            return b;
+        }
+
+        /// <returns>칸 수가 바뀌어 바 폭이 달라졌으면 true</returns>
+        bool UpdateEquipBar(ArtEquipBar b, int cap, int filled, Sprite on, Sprite off, bool alert, bool active)
+        {
+            if (b == null) return false;
+            float h = equipBarHeight;
+            bool changed = false;
+            if (b.cap != cap)
+            {
+                while (b.slots.Count < cap)
+                {
+                    var img = NewChildImage(b.root, "Slot" + (b.slots.Count + 1), off);
+                    b.slots.Add(img);
+                }
+                for (int i = 0; i < b.slots.Count; i++)
+                {
+                    b.slots[i].gameObject.SetActive(i < cap);
+                    PlaceLeft(b.slots[i].rectTransform, h * 1.94f + i * h * 0.61f, 0f, h * 0.47f);
+                }
+                float width = h * 1.94f + (cap - 1) * h * 0.61f + h * 0.595f;
+                b.root.sizeDelta = new Vector2(width, h);
+                b.alert.transform.SetAsLastSibling();
+                b.cap = cap;
+                changed = true;
+            }
+            for (int i = 0; i < cap && i < b.slots.Count; i++)
+            {
+                var s = i < filled ? on : off;
+                if (b.slots[i].sprite != s) b.slots[i].sprite = s;
+            }
+
+            // 가득 참/빔 → 빨간 ! 가 톡톡
+            b.alert.enabled = alert;
+            if (alert) b.alert.rectTransform.localScale = Vector3.one * (1f + 0.12f * Mathf.Abs(Mathf.Sin(Time.unscaledTime * 5f)));
+
+            // 지금 쓸 도구 바는 살짝 크게
+            float target = active ? 1.08f : 1f;
+            b.scale = Mathf.Lerp(b.scale, target, Mathf.Clamp01(Time.unscaledDeltaTime * 12f));
+            b.root.localScale = Vector3.one * b.scale;
+            return changed;
+        }
+
+        /// <summary>세 바를 폭에 맞춰 화면 아래 가운데에 나란히.</summary>
+        void LayoutEquipBars()
+        {
+            var bars = new[] { artBag, artMop, artTank };
+            float total = 0f;
+            foreach (var b in bars) total += b.root.sizeDelta.x;
+            total += equipBarGap * (bars.Length - 1);
+            float x = -total * 0.5f;
+            foreach (var b in bars)
+            {
+                float w = b.root.sizeDelta.x;
+                var rt = b.root;
+                rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0f);
+                rt.pivot = new Vector2(0.5f, 0f);
+                rt.anchoredPosition = new Vector2(x + w * 0.5f, rt.anchoredPosition.y);
+                x += w + equipBarGap;
+            }
+        }
+
+        static Image NewChildImage(Transform parent, string name, Sprite sprite)
+        {
+            var go = new GameObject(name, typeof(RectTransform));
+            go.transform.SetParent(parent, false);
+            var img = go.AddComponent<Image>();
+            img.sprite = sprite;
+            img.raycastTarget = false;
+            return img;
+        }
+
+        static void PlaceLeft(RectTransform rt, float centerX, float y, float size)
+        {
+            rt.anchorMin = rt.anchorMax = new Vector2(0f, 0.5f);
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = new Vector2(centerX, y);
+            rt.sizeDelta = new Vector2(size, size);
+        }
 
         // ───── 청소 진행 바 (트랙 + 구슬) ─────
         // 그림: Assets/Art/Resources/UI/Progress/Progress_Track / Filled / Empty.png
