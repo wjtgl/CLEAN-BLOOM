@@ -1,0 +1,288 @@
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+namespace CleanBloom
+{
+    /// <summary>
+    /// 스테이지를 열 때 청소 대상·시설을 4면도(클린블룸_청소오브젝트_14종) 모양으로 바꾼다. 씬을 다시 만들 필요 없음.
+    ///   걸레 얼룩 → Stain_Paw 젖은 발자국(바닥 그림)   분사 얼룩 → Mud 굳은 진흙(바닥 그림)
+    ///   쓰레기 → Trash_Cup 구겨진 테이크아웃 컵       화로 → Furnace 주황 소각함       급수대 → WashStation 하늘색 세척대
+    /// 충돌체·작업 스크립트는 그대로 두고 보이는 모양만 바꾼다.
+    /// </summary>
+    public static class PropArt
+    {
+        public const string PawTexture = "Props/Stain_Paw";
+        public const string MudTexture = "Props/Stain_Mud";
+        public const string PawMaterial = "Props/Decal_Paw";
+        public const string MudMaterial = "Props/Decal_Mud";
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void Init()
+        {
+            SceneManager.sceneLoaded -= OnLoaded;
+            SceneManager.sceneLoaded += OnLoaded;
+            Apply();
+        }
+
+        static void OnLoaded(Scene s, LoadSceneMode m) => Apply();
+
+        public static void Apply()
+        {
+            var furnaces = Object.FindObjectsByType<Furnace>(FindObjectsSortMode.None);
+            var stations = Object.FindObjectsByType<WaterStation>(FindObjectsSortMode.None);
+            var trash = Object.FindObjectsByType<Trash>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            var stains = Object.FindObjectsByType<Stain>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            foreach (var f in furnaces) ArtKit.UseTemplateFrom(f.gameObject);
+            foreach (var t in trash) ArtKit.UseTemplateFrom(t.gameObject);
+
+            foreach (var f in furnaces) if (Fresh(f)) BuildFurnace(f);
+            foreach (var w in stations) if (Fresh(w)) BuildStation(w);
+            foreach (var t in trash) if (Fresh(t)) BuildCup(t);
+            foreach (var s in stains) if (Fresh(s)) BuildStain(s);
+        }
+
+        static bool Fresh(Component c) => c != null && c.GetComponent<PropAnim>() == null;
+
+        // ───────────────────────── 얼룩(바닥 그림) ─────────────────────────
+        static Material pawMat, mudMat;
+
+        static void BuildStain(Stain s)
+        {
+            var mf = s.GetComponent<MeshFilter>();
+            var mr = s.GetComponent<MeshRenderer>();
+            if (mf == null || mr == null) return;
+            bool paw = s.type == StainType.Mop;
+            if (paw && pawMat == null) pawMat = DecalMaterial(PawMaterial, PawTexture, mr.sharedMaterial);
+            if (!paw && mudMat == null) mudMat = DecalMaterial(MudMaterial, MudTexture, mr.sharedMaterial);
+            var mat = paw ? pawMat : mudMat;
+            if (mat == null) return;
+
+            // 원래 납작한 원기둥(지름 1, 높이 2) 안에, 늘어난 비율을 되돌린 정사각 바닥판
+            var sc = s.transform.localScale;
+            float side = Mathf.Min(sc.x, sc.z) * (paw ? 1.05f : 1.15f);
+            float hx = 0.5f * side / Mathf.Max(1e-4f, sc.x);
+            float hz = 0.5f * side / Mathf.Max(1e-4f, sc.z);
+            mf.sharedMesh = Quad(hx, hz, -0.6f, Random.Range(0f, 360f));
+            mr.sharedMaterial = mat;
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            s.gameObject.AddComponent<PropAnim>().Init(PropAnim.Kind.Stain, s, null);
+        }
+
+        static Mesh Quad(float hx, float hz, float y, float uvAngle)
+        {
+            var m = new Mesh { name = "FloorDecal" };
+            m.vertices = new[] { new Vector3(-hx, y, -hz), new Vector3(-hx, y, hz), new Vector3(hx, y, hz), new Vector3(hx, y, -hz) };
+            var q = Quaternion.Euler(0f, 0f, uvAngle);
+            m.uv = new[] { Rot(q, 0, 0), Rot(q, 0, 1), Rot(q, 1, 1), Rot(q, 1, 0) };
+            m.normals = new[] { Vector3.up, Vector3.up, Vector3.up, Vector3.up };
+            m.triangles = new[] { 0, 1, 2, 0, 2, 3 };
+            m.RecalculateBounds();
+            return m;
+        }
+
+        static Vector2 Rot(Quaternion q, float u, float v)
+        {
+            var p = q * new Vector3(u - 0.5f, v - 0.5f, 0f);
+            return new Vector2(p.x + 0.5f, p.y + 0.5f);
+        }
+
+        /// <summary>에디터가 만들어 둔 바닥 그림 재질(Props/Decal_*)을 쓰고, 없으면 그 자리에서 반투명 재질을 만든다.</summary>
+        static Material DecalMaterial(string matPath, string texPath, Material fallbackBase)
+        {
+            var m = Resources.Load<Material>(matPath);
+            if (m != null) return m;
+            var tex = Resources.Load<Texture2D>(texPath);
+            if (tex == null || fallbackBase == null) return null;
+            m = new Material(fallbackBase) { name = "Decal_" + tex.name };
+            MakeDecal(m, tex);
+            return m;
+        }
+
+        /// <summary>URP Lit 재질을 '반투명 + 텍스처' 바닥 그림으로 설정(에디터 재질 생성기와 같은 설정).</summary>
+        public static void MakeDecal(Material m, Texture2D tex)
+        {
+            m.mainTexture = tex;
+            if (m.HasProperty("_BaseMap")) m.SetTexture("_BaseMap", tex);
+            m.color = Color.white;
+            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", Color.white);
+            if (m.HasProperty("_Surface")) m.SetFloat("_Surface", 1f);
+            if (m.HasProperty("_Blend")) m.SetFloat("_Blend", 0f);
+            if (m.HasProperty("_SrcBlend")) m.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            if (m.HasProperty("_DstBlend")) m.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            if (m.HasProperty("_SrcBlendAlpha")) m.SetFloat("_SrcBlendAlpha", (float)UnityEngine.Rendering.BlendMode.One);
+            if (m.HasProperty("_DstBlendAlpha")) m.SetFloat("_DstBlendAlpha", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            if (m.HasProperty("_ZWrite")) m.SetFloat("_ZWrite", 0f);
+            if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", 0.55f);
+            m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            m.DisableKeyword("_ALPHATEST_ON");
+            m.SetOverrideTag("RenderType", "Transparent");
+            m.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+            m.SetShaderPassEnabled("DepthOnly", false);
+            m.SetShaderPassEnabled("ShadowCaster", false);
+        }
+
+        // ───────────────────────── 컵 쓰레기 ─────────────────────────
+        static void BuildCup(Trash t)
+        {
+            var mr = t.GetComponent<MeshRenderer>();
+            if (mr != null) mr.enabled = false;
+            var root = ArtKit.Unscaled("CupArt", t.transform);
+            float ground = -t.transform.lossyScale.y; // 원래 원기둥 바닥
+            var cup = ArtKit.Group("Cup", root, new Vector3(0f, ground, 0f),
+                new Vector3(Random.Range(-7f, 7f), Random.Range(0f, 360f), Random.Range(-7f, 7f)));
+            ArtKit.Part(PrimitiveType.Cylinder, "Body", cup, new Vector3(0f, 0.08f, 0f), new Vector3(0.11f, 0.16f, 0.11f), ArtKit.Cream);
+            ArtKit.Part(PrimitiveType.Cylinder, "Bottom", cup, new Vector3(0f, 0.012f, 0f), new Vector3(0.1f, 0.024f, 0.1f), ArtKit.Cream);
+            ArtKit.Part(PrimitiveType.Cylinder, "Sleeve", cup, new Vector3(0f, 0.085f, 0f), new Vector3(0.118f, 0.065f, 0.118f), ArtKit.Orange);
+            ArtKit.Flower("Flower", cup, new Vector3(0f, 0.085f, 0.06f), 0.04f);
+            ArtKit.Part(PrimitiveType.Sphere, "Dent", cup, new Vector3(0.04f, 0.12f, 0.035f), new Vector3(0.04f, 0.03f, 0.02f), new Color(0.93f, 0.85f, 0.72f),
+                new Vector3(0, 45f, 20f), false);
+            ArtKit.Part(PrimitiveType.Cylinder, "Lid", cup, new Vector3(0f, 0.166f, 0f), new Vector3(0.124f, 0.014f, 0.124f), ArtKit.Cream);
+            ArtKit.Part(PrimitiveType.Sphere, "Dome", cup, new Vector3(0f, 0.172f, 0f), new Vector3(0.105f, 0.03f, 0.105f), ArtKit.White);
+            var straw = ArtKit.Group("Straw", cup, new Vector3(0.018f, 0.175f, 0f), new Vector3(0f, 0f, -12f));
+            ArtKit.Part(PrimitiveType.Cylinder, "Pipe", straw, new Vector3(0f, 0.045f, 0f), new Vector3(0.013f, 0.09f, 0.013f), ArtKit.Mint);
+            ArtKit.Part(PrimitiveType.Cylinder, "Stripe", straw, new Vector3(0f, 0.05f, 0f), new Vector3(0.014f, 0.01f, 0.014f), ArtKit.White, default, false);
+            ArtKit.Part(PrimitiveType.Cylinder, "Bend", straw, new Vector3(0.012f, 0.095f, 0f), new Vector3(0.013f, 0.03f, 0.013f), ArtKit.Mint, new Vector3(0, 0, -60f));
+            t.gameObject.AddComponent<PropAnim>().Init(PropAnim.Kind.Cup, t, cup);
+        }
+
+        // ───────────────────────── 화로 ─────────────────────────
+        static void BuildFurnace(Furnace f)
+        {
+            HideOld(f.transform, "Body");
+            if (f.lid != null) foreach (var r in f.lid.GetComponentsInChildren<Renderer>(true)) r.enabled = false;
+            var root = ArtKit.Group("FurnaceArt", f.transform);
+            ArtKit.Part(PrimitiveType.Cube, "Body", root, new Vector3(0f, 0.5f, 0f), new Vector3(0.9f, 0.85f, 0.75f), ArtKit.Orange);
+            ArtKit.Part(PrimitiveType.Cube, "Slot", root, new Vector3(0f, 0.8f, 0.372f), new Vector3(0.5f, 0.07f, 0.02f), ArtKit.Dark, default, false);
+            ArtKit.Part(PrimitiveType.Cube, "Door", root, new Vector3(0f, 0.44f, 0.376f), new Vector3(0.48f, 0.44f, 0.02f), ArtKit.Cream);
+            ArtKit.Part(PrimitiveType.Sphere, "Knob", root, new Vector3(0.19f, 0.44f, 0.392f), new Vector3(0.04f, 0.04f, 0.03f), ArtKit.OrangeDeep, default, false);
+            var flame = ArtKit.Group("Flame", root, new Vector3(0f, 0.43f, 0.39f));
+            ArtKit.Part(PrimitiveType.Sphere, "Outer", flame, Vector3.zero, new Vector3(0.16f, 0.22f, 0.03f), ArtKit.Flame, default, false);
+            ArtKit.Part(PrimitiveType.Sphere, "Tip", flame, new Vector3(0f, 0.09f, 0f), new Vector3(0.07f, 0.12f, 0.03f), ArtKit.Flame, new Vector3(0, 0, 10f), false);
+            ArtKit.Part(PrimitiveType.Sphere, "Inner", flame, new Vector3(0f, -0.02f, 0.01f), new Vector3(0.08f, 0.11f, 0.03f), ArtKit.Yellow, default, false);
+            ArtKit.Part(PrimitiveType.Cube, "Latch", root, new Vector3(0.455f, 0.55f, 0.1f), new Vector3(0.03f, 0.12f, 0.08f), ArtKit.Cream, default, false);
+            for (int i = 0; i < 4; i++)
+                ArtKit.Part(PrimitiveType.Cylinder, "Foot", root, new Vector3(i % 2 == 0 ? -0.3f : 0.3f, 0.04f, i < 2 ? -0.24f : 0.24f),
+                    new Vector3(0.15f, 0.08f, 0.15f), ArtKit.OrangeDeep);
+
+            // 둥근 지붕 = 뚜껑(화로가 작업할 때 뒤로 열림)
+            Transform lidParent = f.lid != null ? f.lid : root;
+            var dome = ArtKit.Group("DomeArt", lidParent);
+            dome.position = f.transform.TransformPoint(new Vector3(0f, 0.925f, 0f));
+            dome.rotation = f.transform.rotation;
+            ArtKit.Part(PrimitiveType.Sphere, "Dome", dome, Vector3.zero, new Vector3(0.9f, 0.34f, 0.75f), ArtKit.Orange);
+            ArtKit.Part(PrimitiveType.Cylinder, "Rim", dome, new Vector3(0f, 0.005f, 0f), new Vector3(0.88f, 0.03f, 0.74f), ArtKit.OrangeDeep, default, false);
+
+            f.gameObject.AddComponent<PropAnim>().Init(PropAnim.Kind.Furnace, f, flame);
+        }
+
+        // ───────────────────────── 세척대 ─────────────────────────
+        static void BuildStation(WaterStation w)
+        {
+            HideOld(w.transform, "Basin");
+            HideOld(w.transform, "Faucet");
+            var root = ArtKit.Group("WashArt", w.transform);
+            ArtKit.Part(PrimitiveType.Cube, "Tub", root, new Vector3(0f, 0.45f, 0f), new Vector3(1.1f, 0.5f, 0.72f), ArtKit.Sky);
+            ArtKit.Part(PrimitiveType.Cube, "Rim", root, new Vector3(0f, 0.72f, 0f), new Vector3(1.18f, 0.08f, 0.8f), ArtKit.SkyLight);
+            var water = ArtKit.Part(PrimitiveType.Cube, "Water", root, new Vector3(0f, 0.75f, 0.02f), new Vector3(1.02f, 0.02f, 0.6f), ArtKit.Water, default, false);
+            ArtKit.Part(PrimitiveType.Sphere, "Drop", root, new Vector3(0f, 0.45f, 0.365f), new Vector3(0.13f, 0.19f, 0.03f), ArtKit.White, default, false);
+            ArtKit.Part(PrimitiveType.Sphere, "DropTip", root, new Vector3(0f, 0.53f, 0.365f), new Vector3(0.06f, 0.1f, 0.03f), ArtKit.White, default, false);
+            for (int i = 0; i < 4; i++)
+                ArtKit.Part(PrimitiveType.Cylinder, "Foot", root, new Vector3(i % 2 == 0 ? -0.42f : 0.42f, 0.07f, i < 2 ? -0.24f : 0.24f),
+                    new Vector3(0.15f, 0.14f, 0.15f), ArtKit.Sky);
+            // 크림색 수도꼭지(아치) + 꽃 손잡이
+            ArtKit.Part(PrimitiveType.Cylinder, "Pipe", root, new Vector3(0f, 0.92f, -0.32f), new Vector3(0.07f, 0.34f, 0.07f), ArtKit.Cream);
+            ArtKit.Part(PrimitiveType.Cylinder, "Arch", root, new Vector3(0f, 1.08f, -0.22f), new Vector3(0.07f, 0.22f, 0.07f), ArtKit.Cream, new Vector3(90f, 0, 0));
+            ArtKit.Part(PrimitiveType.Sphere, "Bend", root, new Vector3(0f, 1.08f, -0.32f), Vector3.one * 0.07f, ArtKit.Cream);
+            ArtKit.Part(PrimitiveType.Cylinder, "Spout", root, new Vector3(0f, 1.04f, -0.11f), new Vector3(0.07f, 0.09f, 0.07f), ArtKit.Cream);
+            ArtKit.Flower("Knob", root, new Vector3(0f, 0.86f, -0.28f), 0.1f, default, ArtKit.SkyLight);
+            var drip = ArtKit.Part(PrimitiveType.Sphere, "Drip", root, new Vector3(0f, 0.98f, -0.11f), Vector3.one * 0.035f, ArtKit.Water, default, false);
+            drip.gameObject.SetActive(false);
+            var anim = w.gameObject.AddComponent<PropAnim>();
+            anim.Init(PropAnim.Kind.Station, w, water);
+            anim.extra = drip;
+        }
+
+        static void HideOld(Transform root, string child)
+        {
+            var c = root.Find(child);
+            if (c == null) return;
+            foreach (var r in c.GetComponentsInChildren<Renderer>(true)) r.enabled = false; // 충돌체는 그대로
+        }
+    }
+
+    /// <summary>소품 움직임: 작업 중인 대상이 자기면 반응한다(컵 찌그러짐, 화로 불꽃, 세척대 물방울, 얼룩 반짝임).</summary>
+    public class PropAnim : MonoBehaviour
+    {
+        public enum Kind { Stain, Cup, Furnace, Station }
+
+        public Kind kind;
+        public Interactable target;
+        public Transform part;
+        public Transform extra;
+
+        static PlayerInteractor player;
+        static float nextFind;
+        Vector3 partScale, partPos;
+        float active, seed;
+
+        public void Init(Kind k, Interactable t, Transform p)
+        {
+            kind = k;
+            target = t;
+            part = p;
+            if (part != null) { partScale = part.localScale; partPos = part.localPosition; }
+            seed = Random.value * 10f;
+        }
+
+        void Update()
+        {
+            if (player == null && Time.unscaledTime >= nextFind)
+            {
+                player = FindFirstObjectByType<PlayerInteractor>();
+                nextFind = Time.unscaledTime + 1f;
+            }
+            bool working = player != null && player.Current == target;
+            active = Mathf.MoveTowards(active, working ? 1f : 0f, Time.deltaTime * 6f);
+            float t = Time.time + seed;
+
+            switch (kind)
+            {
+                case Kind.Cup: // 줍는 동안 찌그러졌다 펴짐
+                    if (part == null) break;
+                    float sq = Mathf.Sin(t * 18f) * 0.12f * active;
+                    part.localScale = new Vector3(partScale.x * (1f + sq), partScale.y * (1f - sq), partScale.z * (1f + sq));
+                    part.localPosition = partPos + Vector3.up * (Mathf.Abs(Mathf.Sin(t * 9f)) * 0.02f * active);
+                    break;
+
+                case Kind.Furnace: // 불꽃 무늬가 평소엔 살랑, 넣는 동안 크게 일렁
+                    if (part == null) break;
+                    float flick = 1f + Mathf.Sin(t * 3f) * 0.04f + (Mathf.Sin(t * 22f) * 0.12f + 0.15f) * active;
+                    part.localScale = new Vector3(partScale.x * (1f - (flick - 1f) * 0.3f), partScale.y * flick, partScale.z);
+                    break;
+
+                case Kind.Station: // 물이 출렁이고, 세척 중에는 물방울이 떨어짐
+                    if (part != null)
+                        part.localPosition = partPos + Vector3.up * (Mathf.Sin(t * 2f) * 0.004f + Mathf.Sin(t * 14f) * 0.006f * active);
+                    if (extra != null)
+                    {
+                        bool on = active > 0.05f;
+                        if (extra.gameObject.activeSelf != on) extra.gameObject.SetActive(on);
+                        if (on)
+                        {
+                            float fall = (t * 2.2f) % 1f;
+                            extra.localPosition = new Vector3(0f, Mathf.Lerp(0.98f, 0.76f, fall * fall), -0.11f);
+                        }
+                    }
+                    break;
+
+                case Kind.Stain: // 닦는 동안 살짝 흔들림(줄어드는 건 Stain이 함)
+                    if (active > 0f)
+                        transform.localRotation = Quaternion.Euler(0f, Mathf.Sin(t * 20f) * 2f * active, 0f) * baseRot;
+                    break;
+            }
+        }
+
+        Quaternion baseRot;
+        void Start() { baseRot = transform.localRotation; }
+    }
+}

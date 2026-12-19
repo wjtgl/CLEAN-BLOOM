@@ -189,9 +189,9 @@ namespace CleanBloom
             artPointer = UIArt.NewImage(transform, "ArtPointer", Lv("Parts/Pointer"), Vector2.zero, new Vector2(62f, 52f));
 
             var menu = FindFirstObjectByType<MainMenuUI>();
-            var backBtn = UIArt.NewButton(transform, "ArtBack", Lv("Parts/Back"), LP(64f, 879f, 134f, 134f), new Vector2(134f, 134f));
+            var backBtn = UIArt.NewButton(transform, "ArtBack", Lv("Parts/Back"), LP(36f, 851f, 190f, 190f), new Vector2(190f, 190f));
             backBtn.onClick.AddListener(() => { if (menu != null) menu.Show(menu.mainPanel); });
-            var shopBtn = UIArt.NewButton(transform, "ArtShop", Lv("Parts/BtnShop"), LP(870f, 853f, 180f, 164f), new Vector2(180f, 164f));
+            var shopBtn = UIArt.NewButton(transform, "ArtShop", Lv("Parts/BtnShop"), LP(842f, 825f, 236f, 220f), new Vector2(236f, 220f));
             shopBtn.onClick.AddListener(() => { if (menu != null) menu.Show(menu.shopPanel); });
 
             UIArt.NewImage(transform, "ArtWallet", Lv("Parts/Wallet"), LP(1600f, 56f, 238f, 80f), new Vector2(238f, 80f)).preserveAspect = false;
