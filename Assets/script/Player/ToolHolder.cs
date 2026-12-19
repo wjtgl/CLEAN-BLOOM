@@ -29,7 +29,8 @@ namespace CleanBloom
         float workTime, age, stride, walking, change;
         Transform carried;
         Pose cupHome;
-        Vector3 cupScale;
+        Vector3 cupScale, cupInView, reachOffset;
+        Quaternion cupToGrip;
 
         void Awake()
         {
@@ -145,7 +146,7 @@ namespace CleanBloom
             leftRig.position = hands.Left.position;
             float pour = work is Furnace ? Ease(.08f,.48f,p)*(1-Ease(.76f,1,p)) : 0;
             tools.Carry(dt, step, 2*Mathf.Sin(age*1.6f), pour);
-            if (work is Trash) CarryCup(work.transform, p);
+            if (work is Trash trash && trash.CupModel) CarryCup(trash.CupModel, p);
 
             mop.transform.SetPositionAndRotation(right.position, transform.rotation);
             float phase = stroke * 2 * Mathf.PI;
@@ -169,32 +170,61 @@ namespace CleanBloom
             if (!pumping) spray.Stop();
         }
 
-        // 판정 콜라이더는 제자리에 두고 컵 외형만 집어 올린다. 취소하면 원래 위치로 돌려놓는다.
-        void CarryCup(Transform trash, float p)
+        // 판정은 바닥에 유지하고, 화면에서 손이 컵에 닿은 뒤에만 외형을 집어 올린다.
+        void CarryCup(Transform cup, float p)
         {
-            if (p < .28f) return;
+            const float lift = .28f, contact = .39f;
+            var cam = interactor.cam.transform;
+            var grip = hands.CupGrip;
+            float grab = Ease(lift, contact, p);
+            float close = Ease(.32f, contact, p);
+
+            // 바닥 컵의 화면 위치와 크기를 그대로 유지하면서 손과 같은 깊이로 옮긴다.
             if (!carried)
             {
-                carried = trash.Find("CupArt");
-                if (!carried) return;
-                cupHome = new Pose(carried.localPosition, carried.localRotation);
-                cupScale = carried.localScale;
+                cupInView = cam.InverseTransformPoint(cup.position);
+                // 줍기 도중 고개를 돌려도 컵이 카메라 뒤를 통과하거나 과도하게 커지지 않게 한다.
+                cupInView.z = Mathf.Max(cupInView.z, Mathf.Max(.5f, cupInView.magnitude * .75f));
             }
-            float grab = Ease(.28f, .43f, p);
-            float drop = Ease(.74f, .86f, p);
+            var palm = cam.InverseTransformPoint(grip.position);
+            float depthScale = palm.z / cupInView.z;
+            var target = cupInView * depthScale;
+            if (p <= contact) reachOffset = Vector3.ClampMagnitude(target - palm, .14f);
+
+            // 손을 펼친 채 컵 위에서 접근한다. 잡은 뒤에는 시선을 돌려도 손과 컵이 함께 움직인다.
+            float reach = Ease(.15f, lift, p) * (1 - Ease(contact, .54f, p));
+            var offset = cam.TransformDirection(reachOffset) * reach;
+            var approach = hands.Right.forward * (.08f * (1 - grab)) - hands.Right.up * (.045f * (1 - close));
+            hands.Right.position += offset + approach * reach;
+            grip.position += offset;
+            if (p < lift) return;
+            if (!carried)
+            {
+                carried = cup;
+                cupHome = new Pose(carried.position, carried.rotation);
+                cupScale = carried.localScale;
+                // 손목이 돌아가며 180도를 지날 때 보간 방향이 뒤집히지 않도록 시작 각도를 고정한다.
+                cupToGrip = Quaternion.Inverse(grip.rotation) * carried.rotation;
+                tools.HoldCup(carried);
+            }
+
+            float drop = Ease(.76f, .85f, p);
             var mouth = tools.Mouth;
-            Vector3 caught = hands.Right.position + transform.up*.005f;
-            Vector3 position = Vector3.Lerp(trash.TransformPoint(cupHome.position), caught, grab);
-            position = Vector3.Lerp(position, mouth.position-mouth.up*.03f, drop);
-            var rotation = Quaternion.Slerp(trash.rotation*cupHome.rotation, transform.rotation, grab);
-            carried.SetPositionAndRotation(position, rotation);
-            carried.localScale = cupScale * (Mathf.Lerp(1f, .39f, grab) * Mathf.Lerp(1f,.001f,drop));
+            var center = Vector3.Lerp(cam.TransformPoint(target), grip.position, grab);
+            center = Vector3.Lerp(center, mouth.position - mouth.up * .06f, drop);
+            var rotation = grip.rotation * Quaternion.Slerp(cupToGrip, Quaternion.identity, Ease(lift, .365f, p));
+            rotation = Quaternion.Slerp(rotation, Quaternion.LookRotation(-mouth.forward, mouth.up), drop);
+            float scale = Mathf.Lerp(depthScale, .54f, close) * (1f - Ease(.79f, .85f, p));
+            carried.localScale = cupScale * scale;
+            carried.SetPositionAndRotation(center, rotation);
         }
 
         void RestoreCup()
         {
+            reachOffset = Vector3.zero;
+            tools?.ReleaseCup();
             if (!carried) return;
-            carried.SetLocalPositionAndRotation(cupHome.position, cupHome.rotation);
+            carried.SetPositionAndRotation(cupHome.position, cupHome.rotation);
             carried.localScale = cupScale;
             carried = null;
         }

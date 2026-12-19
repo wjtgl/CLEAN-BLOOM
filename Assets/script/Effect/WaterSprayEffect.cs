@@ -34,12 +34,14 @@ namespace CleanBloom
             if (surface == null) return;
 
             var bounds = surface.bounds;
-            Vector3 center = bounds.center + Vector3.up * (bounds.extents.y + 0.005f);
+            var mark = stain as Stain;
+            bool relief = mark && mark.HasRelief;
+            Vector3 center = relief ? mark.StrokeContact : bounds.center + Vector3.up * (bounds.extents.y + 0.005f);
             Vector3 tip = nozzle.position;
             float distance = Vector3.Distance(tip, center);
             float flight = Mathf.Max(0.06f, distance / 8.5f);
-            // 얼룩이 줄어들면 분사 범위도 표면 안으로 좁힌다.
-            float radius = Mathf.Min(distance * 0.20f, Mathf.Min(bounds.extents.x, bounds.extents.z) * 0.86f);
+            // 입체 자국은 지워지는 경계에 물을 모으고 평면 자국은 원래 크기에 맞춘다.
+            float radius = relief ? .105f : Mathf.Min(distance * 0.20f, Mathf.Min(bounds.extents.x, bounds.extents.z) * 0.86f);
             // 방아쇠를 다시 놓을 때 분사량도 줄어든다.
             float rate = 75f + 485f * pull;
             budget += Mathf.Min(Time.deltaTime, 0.05f) * rate;

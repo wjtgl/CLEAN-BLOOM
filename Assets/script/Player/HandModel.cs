@@ -14,6 +14,7 @@ namespace CleanBloom
         readonly Transform[] bones;
         readonly Pose[] previous;
         readonly Transform sleeve;
+        readonly Transform index, middle, ring, pinky, thumb;
         readonly Material glove;
         string state;
         float blend;
@@ -21,6 +22,11 @@ namespace CleanBloom
 
         public Transform Right { get; }
         public Transform Left { get; }
+
+        // BloomHands의 Grip.R 기준. FBX의 100배 스케일은 제외하고 미터 단위로 맞춘다.
+        public Pose CupGrip => new Pose(
+            Right.position + Right.rotation * new Vector3(.006f, .002f, -.013f),
+            Right.rotation * Quaternion.LookRotation(Vector3.down, new Vector3(1f, 0f, .045f)));
 
         public HandModel(Transform parent, Shader shader)
         {
@@ -32,6 +38,12 @@ namespace CleanBloom
             Right = root.Find("Grip.R");
             Left = root.Find("Grip.L");
             sleeve = Right.Find("Sleeve.R");
+            var palm = Right.Find("Palm.R");
+            index = palm.Find("Index1.R");
+            middle = palm.Find("Middle1.R");
+            ring = palm.Find("Ring1.R");
+            pinky = palm.Find("Pinky1.R");
+            thumb = palm.Find("Thumb1.R");
             bones = root.GetComponentsInChildren<Transform>();
             previous = new Pose[bones.Length];
             sampled = new Pose[bones.Length];
@@ -58,7 +70,11 @@ namespace CleanBloom
                 if (state != null)
                 {
                     for (int i = 0; i < bones.Length; i++)
+                    {
                         previous[i] = sampled[i];
+                        // 줍기를 취소할 때도 실제로 뻗은 위치에서부터 손을 거둔다.
+                        if (state == "Collect" && bones[i] == Right) previous[i].position = Right.localPosition;
+                    }
                     blend = 0f;
                 }
                 else blend = 1f;
@@ -66,6 +82,7 @@ namespace CleanBloom
             }
             var clip = clips[state];
             clip.SampleAnimation(model, Mathf.Clamp01(phase) * clip.length);
+            if (state == "Collect") FitCupFingers(phase);
 
             blend = Mathf.Min(1f, blend + dt / .15f);
             float t = Mathf.SmoothStep(0f, 1f, blend);
@@ -77,6 +94,28 @@ namespace CleanBloom
                         Vector3.Lerp(previous[i].position, bone.localPosition, t),
                         Quaternion.Slerp(previous[i].rotation, bone.localRotation, t));
                 sampled[i] = new Pose(bone.localPosition, bone.localRotation);
+            }
+        }
+
+        // Collect의 좁은 주먹을 지름 64mm인 컵에 맞춘다. 엄지가 먼저 벌어지고 나머지 손가락이 감긴다.
+        void FitCupFingers(float p)
+        {
+            float fingers = Mathf.SmoothStep(0f, 1f, Mathf.Min((p - .32f) / .1f, (.82f - p) / .1f));
+            float opposition = Mathf.SmoothStep(0f, 1f, Mathf.Min((p - .24f) / .11f, (.87f - p) / .08f));
+            Vector3 axis = Right.right;
+            OpenFinger(index, fingers, 10, 21, 21);
+            OpenFinger(middle, fingers, 8, 19, 19);
+            OpenFinger(ring, fingers, 5, 17, 23);
+            OpenFinger(pinky, fingers, 11, 24, 20);
+            OpenFinger(thumb, opposition, -14, -9, 0);
+
+            void OpenFinger(Transform root, float weight, float first, float second, float third)
+            {
+                if (weight <= 0) return;
+                var joint = root.GetChild(0);
+                root.Rotate(axis, first * weight, Space.World);
+                joint.Rotate(axis, second * weight, Space.World);
+                joint.GetChild(0).Rotate(axis, third * weight, Space.World);
             }
         }
 

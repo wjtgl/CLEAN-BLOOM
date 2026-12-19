@@ -41,13 +41,18 @@ namespace CleanBloom
                 right = Vector3.ProjectOnPlane(view.right, Vector3.up).normalized;
             }
 
-            var bounds = surface.bounds;
             Vector3 forward = Vector3.Cross(right, Vector3.up);
-            Vector3 stroke = right * (0.78f * Mathf.Sin(phase))
-                           + forward * (0.38f * Mathf.Sin(phase * 0.55f));
             Vector3 previous = contact;
-            contact = bounds.center + Vector3.Scale(bounds.extents, stroke);
-            contact.y = bounds.max.y + 0.002f;
+            if (stain.HasRelief)
+                contact = stain.StrokeContact;
+            else
+            {
+                var bounds = surface.bounds;
+                Vector3 stroke = right * (0.78f * Mathf.Sin(phase))
+                               + forward * (0.38f * Mathf.Sin(phase * 0.55f));
+                contact = bounds.center + Vector3.Scale(bounds.extents, stroke);
+                contact.y = bounds.max.y + 0.002f;
+            }
             flatRotation = Quaternion.LookRotation(forward) * Quaternion.Euler(0, 12f * Mathf.Cos(phase), 0);
 
             bool onFloor = extension >= 1f;

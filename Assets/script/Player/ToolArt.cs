@@ -10,6 +10,7 @@ namespace CleanBloom
     {
         const string Root = "Models/FirstPerson/";
         readonly List<(Material mat, Color clean)> cloth = new();
+        readonly List<(Renderer part, Material material, ShadowCastingMode shadows, bool receive)> cupParts = new();
         readonly Dictionary<Color,Material> palette = new();
         readonly Shader shader;
         readonly Transform bag, trigger, stick, pad, handle, rollerA, rollerB;
@@ -140,6 +141,29 @@ namespace CleanBloom
         }
 
         public void Receive() => speed = -85f;
+
+        // 손과 같은 깊이로 그려야 컵 앞뒤로 손가락이 나뉘어 보인다.
+        public void HoldCup(Transform cup)
+        {
+            foreach (var part in cup.GetComponentsInChildren<MeshRenderer>())
+            {
+                var material = part.sharedMaterial;
+                cupParts.Add((part, material, part.shadowCastingMode, part.receiveShadows));
+                Finish(part, Paint(material.color));
+            }
+        }
+
+        public void ReleaseCup()
+        {
+            foreach (var (part, material, shadows, receive) in cupParts)
+            {
+                if (!part) continue;
+                part.sharedMaterial = material;
+                part.shadowCastingMode = shadows;
+                part.receiveShadows = receive;
+            }
+            cupParts.Clear();
+        }
 
         public void Carry(float dt, float stride, float pitch, float pour)
         {
