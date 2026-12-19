@@ -3,27 +3,35 @@ using UnityEditor;
 
 namespace CleanBloom.EditorTools
 {
-    /// <summary>
-    /// Art/Resources/Models 아래 모델(손 모델 등)을 게임에서 읽을 수 있게 가져온다.
-    /// - 메시 읽기 허용(손 모델 방향을 UV로 자동으로 맞추기 위해)
-    /// - 재질은 게임에서 텍스처로 만들기 때문에 가져오지 않음, 애니메이션 없음
-    /// </summary>
     public class CleanBloomModelImporter : AssetPostprocessor
     {
         const string Folder = "Assets/Art/Resources/Models/";
+        const string Rig = Folder + "FirstPerson/";
 
-        public override uint GetVersion() => 1;
+        public override uint GetVersion() => 2;
 
         void OnPreprocessModel()
         {
-            if (!assetPath.Replace('\\', '/').StartsWith(Folder)) return;
+            string path = assetPath.Replace('\\', '/');
+            if (!path.StartsWith(Folder)) return;
             var mi = (ModelImporter)assetImporter;
-            mi.isReadable = true;
-            mi.materialImportMode = ModelImporterMaterialImportMode.None;
-            mi.importAnimation = false;
+            bool firstPerson = path.StartsWith(Rig);
+            bool hands = path == Rig + "BloomHands.fbx";
+            mi.isReadable = !firstPerson;
+            mi.importAnimation = hands;
             mi.importCameras = false;
             mi.importLights = false;
             mi.addCollider = false;
+            // 도구 재질 이름에 색상과 오염되는 패드 구분을 담았다.
+            mi.materialImportMode = firstPerson && !hands
+                ? ModelImporterMaterialImportMode.ImportStandard
+                : ModelImporterMaterialImportMode.None;
+            if (hands)
+            {
+                mi.animationType = ModelImporterAnimationType.Generic;
+                mi.animationCompression = ModelImporterAnimationCompression.Off;
+                mi.optimizeGameObjects = false;
+            }
         }
     }
 }

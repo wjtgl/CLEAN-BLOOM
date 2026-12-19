@@ -8,7 +8,6 @@ namespace CleanBloom
     public sealed class WaterSprayEffect
     {
         readonly ParticleSystem drops, mist, splash, ripples;
-        readonly Transform nozzle;
         readonly Queue<(float time, Vector3 point)> impacts = new Queue<(float, Vector3)>();
         Renderer surface;
         float budget, nextRipple;
@@ -16,14 +15,6 @@ namespace CleanBloom
 
         public WaterSprayEffect(GameObject sprayer)
         {
-            foreach (var part in sprayer.GetComponentsInChildren<EquipmentVisual>())
-            {
-                if (part.type != UpgradeType.Nozzle) continue;
-                var model = part.GetComponentInChildren<MeshRenderer>();
-                if (model != null) nozzle = model.transform;
-            }
-            if (nozzle == null) return;
-
             // 도구를 바꿔도 이미 바닥에 튄 물은 제자리에서 사라진다.
             var parent = sprayer.transform.parent;
             drops = Create(parent, "SprayDrops", Shape.Drop, 192, null, 1f);
@@ -36,7 +27,7 @@ namespace CleanBloom
             ripples = Create(parent, "WaterRipples", Shape.Ring, 12, AnimationCurve.EaseInOut(0, 0.15f, 1, 1));
         }
 
-        public void SprayAt(Interactable stain)
+        public void SprayAt(Interactable stain, Transform nozzle, float pull)
         {
             if (nozzle == null || Time.deltaTime <= 0f) return;
             if (surface == null) surface = stain.GetComponentInChildren<Renderer>();
@@ -44,12 +35,13 @@ namespace CleanBloom
 
             var bounds = surface.bounds;
             Vector3 center = bounds.center + Vector3.up * (bounds.extents.y + 0.005f);
-            Vector3 tip = nozzle.TransformPoint(Vector3.forward * 0.5f);
+            Vector3 tip = nozzle.position;
             float distance = Vector3.Distance(tip, center);
             float flight = Mathf.Max(0.06f, distance / 8.5f);
             // 얼룩이 줄어들면 분사 범위도 표면 안으로 좁힌다.
             float radius = Mathf.Min(distance * 0.20f, Mathf.Min(bounds.extents.x, bounds.extents.z) * 0.86f);
-            float rate = 420f + 95f * Mathf.Sin(Time.time * 18f);
+            // 방아쇠를 다시 놓을 때 분사량도 줄어든다.
+            float rate = 75f + 485f * pull;
             budget += Mathf.Min(Time.deltaTime, 0.05f) * rate;
             while (budget >= 1f)
             {
