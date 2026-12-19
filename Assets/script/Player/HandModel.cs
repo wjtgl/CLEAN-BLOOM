@@ -1,163 +1,115 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering;
+using Object = UnityEngine.Object;
 
 namespace CleanBloom
 {
-    /// <summary>
-    /// 손 모델(Art/Resources/Models/Hand/Hand.fbx + Hand_BaseColor.png)을 ToolHolder의 손 자리에 붙인다.
-    /// 모델이 어느 축으로 들어와도 텍스처 UV(장갑·소매·주름 커프 위치)를 보고
-    /// 손가락 = 앞(+Z), 손등 = 위(+Y), 오른손(엄지 = 왼쪽)이 되도록 스스로 맞춘다.
-    /// 모델이 없거나 메시를 읽을 수 없으면 null을 돌려주고, 예전 도형 손을 그대로 쓴다.
-    /// </summary>
-    public static class HandModel
+    /// <summary>Blender에서 스킨을 입힌 양손. 두 손과 손가락을 같은 클립 시간에 평가한다.</summary>
+    sealed class HandModel
     {
-        public const string ModelPath = "Models/Hand/Hand";
-        public const string TexturePath = "Models/Hand/Hand_BaseColor";
+        const string Path = "Models/FirstPerson/BloomHands";
+        readonly Dictionary<string, AnimationClip> clips = new();
+        readonly GameObject model;
+        readonly Transform[] bones;
+        readonly Pose[] previous;
+        readonly Transform sleeve;
+        readonly Transform index, middle, ring, pinky, thumb;
+        readonly Material glove;
+        string state;
+        float blend;
+        readonly Pose[] sampled;
 
-        /// <param name="hand">예전 도형 손(이 아래에 붙이고, 도형은 숨김)</param>
-        /// <param name="handLength">손가락 끝 ~ 손목 주름 커프 길이(m)</param>
-        /// <param name="tipForward">손가락 끝이 놓일 손 기준 앞쪽 거리(m)</param>
-        public static HandRig Attach(GameObject hand, float handLength, float tipForward)
+        public Transform Right { get; }
+        public Transform Left { get; }
+
+        // BloomHands의 Grip.R 기준. FBX의 100배 스케일은 제외하고 미터 단위로 맞춘다.
+        public Pose CupGrip => new Pose(
+            Right.position + Right.rotation * new Vector3(.006f, .002f, -.013f),
+            Right.rotation * Quaternion.LookRotation(Vector3.down, new Vector3(1f, 0f, .045f)));
+
+        public HandModel(Transform parent, Shader shader)
         {
-            if (hand == null) return null;
-            var prefab = Resources.Load<GameObject>(ModelPath);
-            if (prefab == null) return null;
+            model = Object.Instantiate(Resources.Load<GameObject>(Path), parent, false);
+            model.name = "BloomHands";
+            if (model.TryGetComponent<Animator>(out var animator)) animator.enabled = false;
+            foreach (var clip in Resources.LoadAll<AnimationClip>(Path)) clips[clip.name] = clip;
+            var root = model.transform.Find("Bloom Rig");
+            Right = root.Find("Grip.R");
+            Left = root.Find("Grip.L");
+            sleeve = Right.Find("Sleeve.R");
+            var palm = Right.Find("Palm.R");
+            index = palm.Find("Index1.R");
+            middle = palm.Find("Middle1.R");
+            ring = palm.Find("Ring1.R");
+            pinky = palm.Find("Pinky1.R");
+            thumb = palm.Find("Thumb1.R");
+            bones = root.GetComponentsInChildren<Transform>();
+            previous = new Pose[bones.Length];
+            sampled = new Pose[bones.Length];
 
-            var pivot = new GameObject("HandModel").transform;
-            pivot.SetParent(hand.transform, false);
-            var align = new GameObject("Align").transform;
-            align.SetParent(pivot, false);
-            var model = Object.Instantiate(prefab, align, false);
-            model.name = "Hand";
-
-            if (!Fit(pivot, align, model, handLength, tipForward, out int thumbSign))
+            glove = new Material(shader) { name = "Daisy Glove", color = Color.white };
+            glove.mainTexture = Resources.Load<Texture2D>("Models/Hand/Hand_BaseColor");
+            glove.SetFloat("_Smoothness", .29f);
+            foreach (var r in model.GetComponentsInChildren<SkinnedMeshRenderer>())
             {
-                Debug.LogWarning("[HandModel] 손 모델 메시를 읽을 수 없어 예전 손을 씁니다. Hand.fbx 를 다시 가져오기(Reimport) 해 주세요.");
-                Object.Destroy(pivot.gameObject);
-                return null;
-            }
-
-            // 재질: 예전 손 재질(URP Lit)을 복사해 텍스처만 바꿈 → 빌드에서도 셰이더가 빠지지 않음
-            var oldRenderers = hand.GetComponentsInChildren<Renderer>(true);
-            Material baseMat = null;
-            foreach (var r in oldRenderers)
-                if (!r.transform.IsChildOf(pivot) && r.sharedMaterial != null) { baseMat = r.sharedMaterial; break; }
-            var tex = Resources.Load<Texture2D>(TexturePath);
-            Material mat = baseMat != null ? new Material(baseMat) : null;
-            if (mat != null)
-            {
-                mat.name = "Hand_Model";
-                if (tex != null)
-                {
-                    mat.mainTexture = tex;
-                    if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", tex);
-                }
-                mat.color = Color.white;
-                if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", Color.white);
-            }
-
-            foreach (var r in model.GetComponentsInChildren<Renderer>(true))
-            {
-                if (mat != null)
-                {
-                    var mats = new Material[Mathf.Max(1, r.sharedMaterials.Length)];
-                    for (int i = 0; i < mats.Length; i++) mats[i] = mat;
-                    r.sharedMaterials = mats;
-                }
-                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                r.sharedMaterial = glove;
+                r.shadowCastingMode = ShadowCastingMode.Off;
                 r.receiveShadows = false;
+                r.updateWhenOffscreen = true;
             }
-            foreach (var c in model.GetComponentsInChildren<Collider>(true)) Object.Destroy(c);
-            SetLayer(pivot, hand.layer);
 
-            // 예전 도형 손은 숨김(손가락 관절은 그대로 남아 있어도 보이지 않음)
-            foreach (var r in oldRenderers)
-                if (!r.transform.IsChildOf(pivot)) r.enabled = false;
-            return new HandRig(pivot, model, handLength, tipForward, thumbSign);
+            // 첫 프레임 전에 이미 손잡이를 쥔 자세로 시작한다.
+            Sample("Carry", 0f, 0f);
         }
 
-        static bool Fit(Transform pivot, Transform align, GameObject model, float handLength, float tipForward, out int thumbSign)
+        public void Sample(string next, float phase, float dt)
         {
-            thumbSign = -1;
-            var glove = new List<Vector3>();
-            var sleeve = new List<Vector3>();
-            var ruffle = new List<Vector3>();
-            var back = new List<Vector3>();
-            var palm = new List<Vector3>();
-
-            foreach (var mf in model.GetComponentsInChildren<MeshFilter>(true))
+            if (state != next)
             {
-                var mesh = mf.sharedMesh;
-                if (mesh == null || !mesh.isReadable) continue;
-                var vs = mesh.vertices;
-                var uvs = mesh.uv;
-                if (uvs == null || uvs.Length != vs.Length) continue;
-                for (int i = 0; i < vs.Length; i++)
+                if (state != null)
                 {
-                    Vector3 p = pivot.InverseTransformPoint(mf.transform.TransformPoint(vs[i]));
-                    float u = uvs[i].x, v = uvs[i].y;
-                    bool isRuffle = u > 0.64f && u < 0.99f && v > 0.06f && v < 0.26f;
-                    if (v < 0.5f && u < 0.76f && !(u > 0.63f && v < 0.26f))
+                    for (int i = 0; i < bones.Length; i++)
                     {
-                        glove.Add(p);
-                        if (u < 0.38f) back.Add(p);       // 텍스처 왼쪽 = 손등
-                        else if (u > 0.42f) palm.Add(p);  // 오른쪽(점무늬) = 손바닥
+                        previous[i] = sampled[i];
+                        // 줍기를 취소할 때도 실제로 뻗은 위치에서부터 손을 거둔다.
+                        if (state == "Collect" && bones[i] == Right) previous[i].position = Right.localPosition;
                     }
-                    else if (isRuffle) ruffle.Add(p);
-                    else if (v > 0.52f && u < 0.58f) sleeve.Add(p);
+                    blend = 0f;
                 }
+                else blend = 1f;
+                state = next;
             }
-            if (glove.Count < 10 || sleeve.Count < 3 || ruffle.Count < 3 || back.Count < 3 || palm.Count < 3) return false;
+            var clip = clips[state];
+            clip.SampleAnimation(model, Mathf.Clamp01(phase) * clip.length);
+            if (state == "Collect") FitCupFingers(phase);
 
-            Vector3 fwd = (Mean(glove) - Mean(sleeve)).normalized;
-            Vector3 up = Vector3.ProjectOnPlane(Mean(back) - Mean(palm), fwd).normalized;
-            if (fwd == Vector3.zero || up == Vector3.zero) return false;
-
-            float tip = float.MinValue;
-            foreach (var p in glove) tip = Mathf.Max(tip, Vector3.Dot(p, fwd));
-            float wrist = 0f;
-            foreach (var p in ruffle) wrist += Vector3.Dot(p, fwd);
-            wrist /= ruffle.Count;
-            float len = tip - wrist;
-            if (len <= 1e-5f) return false;
-
-            // 손가락 끝 중심(앞쪽 12%)을 기준점으로
-            Vector3 tipCenter = Vector3.zero; int n = 0;
-            foreach (var p in glove)
-                if (Vector3.Dot(p, fwd) > tip - 0.12f * len) { tipCenter += p; n++; }
-            tipCenter /= Mathf.Max(1, n);
-
-            // 엄지 쪽 찾기: 손가락~손바닥 구간에서 옆으로 더 튀어나온 쪽
-            Vector3 right = Vector3.Cross(up, fwd);
-            float maxR = 0f, maxL = 0f;
-            foreach (var p in glove)
+            blend = Mathf.Min(1f, blend + dt / .15f);
+            float t = Mathf.SmoothStep(0f, 1f, blend);
+            for (int i = 0; i < bones.Length; i++)
             {
-                float d = Vector3.Dot(p, fwd);
-                if (d > tip - 0.15f * len || d < tip - 0.45f * len) continue;
-                float x = Vector3.Dot(p - tipCenter, right);
-                maxR = Mathf.Max(maxR, x);
-                maxL = Mathf.Max(maxL, -x);
+                var bone = bones[i];
+                if (blend < 1f)
+                    bone.SetLocalPositionAndRotation(
+                        Vector3.Lerp(previous[i].position, bone.localPosition, t),
+                        Quaternion.Slerp(previous[i].rotation, bone.localRotation, t));
+                sampled[i] = new Pose(bone.localPosition, bone.localRotation);
             }
-
-            var rot = Quaternion.Inverse(Quaternion.LookRotation(fwd, up));
-            float s = handLength / len;
-            Vector3 anchor = tipCenter; // 손가락 끝 중심이 손 앞쪽 tipForward 에 오도록
-            align.localRotation = rot;
-            align.localScale = Vector3.one * s;
-            align.localPosition = new Vector3(0f, 0f, tipForward) - rot * (anchor * s);
-            // 오른손이 되도록: 엄지가 오른쪽(+X)에 있으면 좌우 뒤집기
-            thumbSign = maxR > maxL ? 1 : -1;
-            if (maxR > maxL) pivot.localScale = new Vector3(-1f, 1f, 1f);
-            return true;
         }
 
-        static Vector3 Mean(List<Vector3> ps)
+        // Collect의 좁은 주먹을 지름 64mm인 컵에 맞춘다. 엄지가 먼저 벌어지고 나머지 손가락이 감긴다.
+        void FitCupFingers(float p)
         {
-            Vector3 m = Vector3.zero;
-            foreach (var p in ps) m += p;
-            return m / Mathf.Max(1, ps.Count);
-        }
+            float fingers = Mathf.SmoothStep(0f, 1f, Mathf.Min((p - .32f) / .1f, (.82f - p) / .1f));
+            float opposition = Mathf.SmoothStep(0f, 1f, Mathf.Min((p - .24f) / .11f, (.87f - p) / .08f));
+            Vector3 axis = Right.right;
+            OpenFinger(index, fingers, 10, 21, 21);
+            OpenFinger(middle, fingers, 8, 19, 19);
+            OpenFinger(ring, fingers, 5, 17, 23);
+            OpenFinger(pinky, fingers, 11, 24, 20);
+            OpenFinger(thumb, opposition, -14, -9, 0);
 
+<<<<<<< HEAD
         static void SetLayer(Transform t, int layer)
         {
             t.gameObject.layer = layer;
@@ -300,5 +252,27 @@ namespace CleanBloom
             p = c + q * (p - c);
             n = q * n;
         }
+=======
+            void OpenFinger(Transform root, float weight, float first, float second, float third)
+            {
+                if (weight <= 0) return;
+                var joint = root.GetChild(0);
+                root.Rotate(axis, first * weight, Space.World);
+                joint.Rotate(axis, second * weight, Space.World);
+                joint.GetChild(0).Rotate(axis, third * weight, Space.World);
+            }
+        }
+
+        // 손잡이는 오른손 엄지 방향과 나란하다. 소매는 손목을 돌려도 팔꿈치 쪽을 향한다.
+        public void MatchGrip(Vector3 axis)
+        {
+            Quaternion correction = Quaternion.FromToRotation(Right.right, axis);
+            Quaternion sleeveRotation = sleeve.rotation;
+            Right.rotation = correction * Right.rotation;
+            sleeve.rotation = sleeveRotation;
+        }
+
+        public void Dispose() => Object.Destroy(glove);
+>>>>>>> 2ae6368f0ac12dfb0e05c157bb151e4aa6abb6b9
     }
 }

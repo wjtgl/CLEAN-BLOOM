@@ -8,6 +8,7 @@ namespace CleanBloom
         [Tooltip("비우면 자동 생성")]
         public string trashId;
 
+        internal Transform CupModel { get; set; }
         public override ToolKind Tool => ToolKind.Hand;
 
         protected override void Awake()

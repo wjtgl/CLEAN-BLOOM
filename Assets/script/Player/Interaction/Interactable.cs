@@ -47,7 +47,7 @@ namespace CleanBloom
             block = new MaterialPropertyBlock();
         }
 
-        public void SetHighlight(bool on)
+        public virtual void SetHighlight(bool on)
         {
             if (on == highlighted || renderers == null) return;
             highlighted = on;

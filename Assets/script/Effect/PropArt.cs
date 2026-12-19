@@ -5,7 +5,7 @@ namespace CleanBloom
 {
     /// <summary>
     /// 스테이지를 열 때 청소 대상·시설을 4면도(클린블룸_청소오브젝트_14종) 모양으로 바꾼다. 씬을 다시 만들 필요 없음.
-    ///   걸레 얼룩 → Stain_Paw 젖은 발자국(바닥 그림)   분사 얼룩 → Mud 굳은 진흙(바닥 그림)
+    ///   바닥 얼룩 → 씬과 도구별로 다른 입체 재질과 청소 경로가 들어 있는 격자
     ///   쓰레기 → Trash_Cup 구겨진 테이크아웃 컵       화로 → Furnace 주황 소각함       급수대 → WashStation 하늘색 세척대
     /// 충돌체·작업 스크립트는 그대로 두고 보이는 모양만 바꾼다.
     /// </summary>
@@ -37,20 +37,55 @@ namespace CleanBloom
 
             foreach (var f in furnaces) if (Fresh(f)) BuildFurnace(f);
             foreach (var w in stations) if (Fresh(w)) BuildStation(w);
-            foreach (var t in trash) if (Fresh(t)) BuildCup(t);
-            foreach (var s in stains) if (Fresh(s)) BuildStain(s);
+            foreach (var t in trash) if (!t.CupModel) BuildCup(t);
+            foreach (var s in stains) if (!s.HasRelief && Fresh(s)) BuildStain(s);
         }
 
         static bool Fresh(Component c) => c != null && c.GetComponent<PropAnim>() == null;
 
-        // ───────────────────────── 얼룩(바닥 그림) ─────────────────────────
+        const string ReliefPath = "Props/FloorStains/";
+
+        static bool BuildRelief(Stain stain, MeshRenderer original)
+        {
+            int level = System.Array.IndexOf(GameSession.LevelScenes, stain.gameObject.scene.name);
+            bool mop = stain.type == StainType.Mop;
+            string name = level switch
+            {
+                0 => mop ? "Footprints" : "Dry Mud",
+                1 => mop ? "Soapy Bubbles" : "Detergent",
+                2 => mop ? "Soft Clay" : "Fired Clay",
+                3 => mop ? "Wet Prints" : "Sea Salt",
+                _ => null
+            };
+            if (name == null) return false;
+            var grid = Resources.Load<Mesh>(ReliefPath + "Mark");
+            var mat = Resources.Load<Material>(ReliefPath + name);
+            if (!grid || !mat || !mat.shader.isSupported) return false;
+
+            // 납작한 판정 상자를 그대로 두고 메시만 1m 크기로 되돌린다.
+            // 회전은 별도 자식에 적용해 가로·세로 배율 차이로 자국이 찌그러지지 않게 한다.
+            var unit = ArtKit.Unscaled("FloorStain", stain.transform);
+            var box = stain.GetComponent<BoxCollider>();
+            if (box) unit.position += Vector3.up * (box.bounds.min.y + .006f - unit.position.y);
+            var mark = ArtKit.Group(name, unit);
+            mark.localRotation = Quaternion.Euler(0, 90f + 14f * Mathf.Sin(unit.position.x * 4 + unit.position.z * 9), 0);
+            mark.gameObject.AddComponent<MeshFilter>().sharedMesh = grid;
+            var surface = mark.gameObject.AddComponent<MeshRenderer>();
+            surface.sharedMaterial = mat;
+            surface.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            original.enabled = false;
+            stain.BindRelief(surface);
+            return true;
+        }
+
+        // 입체 재질을 사용할 수 없는 환경에서는 기존 바닥 그림을 유지한다.
         static Material pawMat, mudMat;
 
         static void BuildStain(Stain s)
         {
             var mf = s.GetComponent<MeshFilter>();
             var mr = s.GetComponent<MeshRenderer>();
-            if (mf == null || mr == null) return;
+            if (mf == null || mr == null || BuildRelief(s, mr)) return;
             bool paw = s.type == StainType.Mop;
             if (paw && pawMat == null) pawMat = DecalMaterial(PawMaterial, PawTexture, mr.sharedMaterial);
             if (!paw && mudMat == null) mudMat = DecalMaterial(MudMaterial, MudTexture, mr.sharedMaterial);
@@ -106,6 +141,7 @@ namespace CleanBloom
             m.color = Color.white;
             if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", Color.white);
             if (m.HasProperty("_Surface")) m.SetFloat("_Surface", 1f);
+
             if (m.HasProperty("_Blend")) m.SetFloat("_Blend", 0f);
             if (m.HasProperty("_SrcBlend")) m.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
             if (m.HasProperty("_DstBlend")) m.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
@@ -138,7 +174,7 @@ namespace CleanBloom
             }
             ArtKit.Part(PrimitiveType.Cylinder, "Body", cup, new Vector3(0f, 0.08f, 0f), new Vector3(0.11f, 0.16f, 0.11f), ArtKit.Cream);
             ArtKit.Part(PrimitiveType.Cylinder, "Bottom", cup, new Vector3(0f, 0.012f, 0f), new Vector3(0.1f, 0.024f, 0.1f), ArtKit.Cream);
-            ArtKit.Part(PrimitiveType.Cylinder, "Sleeve", cup, new Vector3(0f, 0.085f, 0f), new Vector3(0.118f, 0.065f, 0.118f), ArtKit.Orange);
+            var sleeve = ArtKit.Part(PrimitiveType.Cylinder, "Sleeve", cup, new Vector3(0f, 0.085f, 0f), new Vector3(0.118f, 0.065f, 0.118f), ArtKit.Orange);
             ArtKit.Flower("Flower", cup, new Vector3(0f, 0.085f, 0.06f), 0.04f);
             ArtKit.Part(PrimitiveType.Sphere, "Dent", cup, new Vector3(0.04f, 0.12f, 0.035f), new Vector3(0.04f, 0.03f, 0.02f), new Color(0.93f, 0.85f, 0.72f),
                 new Vector3(0, 45f, 20f), false);
@@ -148,7 +184,12 @@ namespace CleanBloom
             ArtKit.Part(PrimitiveType.Cylinder, "Pipe", straw, new Vector3(0f, 0.045f, 0f), new Vector3(0.013f, 0.09f, 0.013f), ArtKit.Mint);
             ArtKit.Part(PrimitiveType.Cylinder, "Stripe", straw, new Vector3(0f, 0.05f, 0f), new Vector3(0.014f, 0.01f, 0.014f), ArtKit.White, default, false);
             ArtKit.Part(PrimitiveType.Cylinder, "Bend", straw, new Vector3(0.012f, 0.095f, 0f), new Vector3(0.013f, 0.03f, 0.013f), ArtKit.Mint, new Vector3(0, 0, -60f));
-            t.gameObject.AddComponent<PropAnim>().Init(PropAnim.Kind.Cup, t, cup);
+
+            // 바닥 배치는 유지하고 손이 감싸는 띠의 중심을 회전·축소 기준으로 삼는다.
+            var center = sleeve.localPosition;
+            cup.position = sleeve.position;
+            foreach (Transform part in cup) part.localPosition -= center;
+            t.CupModel = cup;
         }
 
         // ───────────────────────── 화로 ─────────────────────────
@@ -216,6 +257,7 @@ namespace CleanBloom
             ArtKit.Part(PrimitiveType.Cube, "Rim", root, new Vector3(0f, 0.72f, 0f), new Vector3(1.18f, 0.08f, 0.8f), ArtKit.SkyLight);
             var water = ArtKit.Part(PrimitiveType.Cube, "Water", root, new Vector3(0f, 0.75f, 0.02f), new Vector3(1.02f, 0.02f, 0.6f), ArtKit.Water, default, false);
             ArtKit.Part(PrimitiveType.Sphere, "Drop", root, new Vector3(0f, 0.45f, 0.365f), new Vector3(0.13f, 0.19f, 0.03f), ArtKit.White, default, false);
+
             ArtKit.Part(PrimitiveType.Sphere, "DropTip", root, new Vector3(0f, 0.53f, 0.365f), new Vector3(0.06f, 0.1f, 0.03f), ArtKit.White, default, false);
             for (int i = 0; i < 4; i++)
                 ArtKit.Part(PrimitiveType.Cylinder, "Foot", root, new Vector3(i % 2 == 0 ? -0.42f : 0.42f, 0.07f, i < 2 ? -0.24f : 0.24f),
@@ -241,10 +283,14 @@ namespace CleanBloom
         }
     }
 
-    /// <summary>소품 움직임: 작업 중인 대상이 자기면 반응한다(컵 찌그러짐, 화로 불꽃, 세척대 물방울, 얼룩 반짝임).</summary>
+    /// <summary>작업 중인 화로의 불꽃, 세척대 물방울, 얼룩의 움직임을 표시한다.</summary>
     public class PropAnim : MonoBehaviour
     {
+<<<<<<< HEAD
         public enum Kind { Stain, Cup, Furnace, Station, Bounce }
+=======
+        public enum Kind { Stain, Furnace = 2, Station }
+>>>>>>> 2ae6368f0ac12dfb0e05c157bb151e4aa6abb6b9
 
         public Kind kind;
         public Interactable target;
@@ -283,13 +329,6 @@ namespace CleanBloom
 
             switch (kind)
             {
-                case Kind.Cup: // 줍는 동안 찌그러졌다 펴짐
-                    if (part == null) break;
-                    float sq = Mathf.Sin(t * 18f) * 0.12f * active;
-                    part.localScale = new Vector3(partScale.x * (1f + sq), partScale.y * (1f - sq), partScale.z * (1f + sq));
-                    part.localPosition = partPos + Vector3.up * (Mathf.Abs(Mathf.Sin(t * 9f)) * 0.02f * active);
-                    break;
-
                 case Kind.Furnace: // 불꽃 무늬가 평소엔 살랑, 넣는 동안 크게 일렁
                     if (part == null) break;
                     float flick = 1f + Mathf.Sin(t * 3f) * 0.04f + (Mathf.Sin(t * 22f) * 0.12f + 0.15f) * active;

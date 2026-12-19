@@ -6,9 +6,9 @@ namespace CleanBloom
     /// <summary>걸레 패드를 얼룩 위로 뻗어 쓸고, 바닥에 닿은 경로를 따라 먼지를 일으킨다.</summary>
     public sealed class MopWipeEffect
     {
-        readonly Transform grip, pad, stick;
-        readonly Pose padHome, stickHome;
-        readonly Vector3 padScale, stickScale;
+        readonly Transform grip, pad;
+        readonly Pose padHome;
+        readonly Vector3 padScale;
         readonly ParticleSystem clouds, flecks;
         Renderer surface;
         Vector3 right, contact;
@@ -18,14 +18,11 @@ namespace CleanBloom
         public MopWipeEffect(GameObject mop)
         {
             grip = mop.transform;
-            stick = grip.Find("Stick");
-            pad = mop.GetComponentInChildren<EquipmentVisual>()?.transform;
-            if (stick == null || pad == null) return;
+            pad = mop.GetComponentInChildren<EquipmentVisual>(true)?.transform;
+            if (pad == null) return;
 
             padHome = new Pose(pad.localPosition, pad.localRotation);
-            stickHome = new Pose(stick.localPosition, stick.localRotation);
             padScale = pad.localScale;
-            stickScale = stick.localScale;
             clouds = Create(grip.parent, "MopDust", Shape.Dust, 48, new AnimationCurve(
                 new Keyframe(0, 0.25f), new Keyframe(0.42f, 0.9f), new Keyframe(1, 1.25f)));
             flecks = Create(grip.parent, "DustFlecks", Shape.Dust, 96,
@@ -34,25 +31,28 @@ namespace CleanBloom
 
         public void WipeAt(Stain stain, Transform view, float phase)
         {
-            if (pad == null || stick == null || Time.deltaTime <= 0f) return;
+            if (pad == null || Time.deltaTime <= 0f) return;
             if (surface == null)
             {
-                var head = pad.GetComponentInChildren<MeshRenderer>();
-                if (head == null) return;
                 surface = stain.GetComponentInChildren<Renderer>();
                 if (surface == null) return;
-                halfHeight = head.localBounds.extents.y * head.transform.lossyScale.y;
+                halfHeight = .016f * padScale.y; // Blender 패드 원점에서 바닥까지의 거리
                 // 작업 중 시점을 돌려도 쓸고 있던 방향과 얼룩 위치를 유지한다.
                 right = Vector3.ProjectOnPlane(view.right, Vector3.up).normalized;
             }
 
-            var bounds = surface.bounds;
             Vector3 forward = Vector3.Cross(right, Vector3.up);
-            Vector3 stroke = right * (0.78f * Mathf.Sin(phase))
-                           + forward * (0.38f * Mathf.Sin(phase * 0.55f));
             Vector3 previous = contact;
-            contact = bounds.center + Vector3.Scale(bounds.extents, stroke);
-            contact.y = bounds.max.y + 0.002f;
+            if (stain.HasRelief)
+                contact = stain.StrokeContact;
+            else
+            {
+                var bounds = surface.bounds;
+                Vector3 stroke = right * (0.78f * Mathf.Sin(phase))
+                               + forward * (0.38f * Mathf.Sin(phase * 0.55f));
+                contact = bounds.center + Vector3.Scale(bounds.extents, stroke);
+                contact.y = bounds.max.y + 0.002f;
+            }
             flatRotation = Quaternion.LookRotation(forward) * Quaternion.Euler(0, 12f * Mathf.Cos(phase), 0);
 
             bool onFloor = extension >= 1f;
@@ -68,14 +68,7 @@ namespace CleanBloom
             pad.SetPositionAndRotation(Vector3.Lerp(grip.TransformPoint(padHome.position), center, t),
                 Quaternion.Slerp(grip.rotation * padHome.rotation, flatRotation, t));
             // 멀리 뻗은 패드가 조준점에 가리지 않게 가로와 세로만 넓힌다.
-            pad.localScale = Vector3.Scale(padScale, new Vector3(1f + 1.1f * t, 1f, 1f + t));
-
-            // 손잡이가 기울 때 장갑 뒤로 튀어나오지 않도록 윗부분을 먼저 당긴다.
-            Vector3 axis = -pad.localPosition.normalized;
-            Vector3 top = axis * Mathf.Lerp(stickHome.position.y + stickScale.y, 0.035f, t * 5f);
-            stick.SetLocalPositionAndRotation((top + pad.localPosition) * 0.5f,
-                Quaternion.FromToRotation(Vector3.up, axis));
-            stick.localScale = new Vector3(stickScale.x, (top - pad.localPosition).magnitude * 0.5f, stickScale.z);
+            pad.localScale = Vector3.Scale(padScale, new Vector3(1f + .36f * t, 1f, 1f + .3f * t));
         }
 
         void SweepDust(Vector3 from, Vector3 to)
@@ -116,8 +109,6 @@ namespace CleanBloom
             }
             pad.SetLocalPositionAndRotation(padHome.position, padHome.rotation);
             pad.localScale = padScale;
-            stick.SetLocalPositionAndRotation(stickHome.position, stickHome.rotation);
-            stick.localScale = stickScale;
         }
     }
 }

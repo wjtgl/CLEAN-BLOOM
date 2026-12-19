@@ -2,6 +2,7 @@ using UnityEngine;
 
 namespace CleanBloom
 {
+<<<<<<< HEAD
     /// <summary>
     /// 1인칭 손 연출. (새 방식 useNewViewmodel: 손이 도구를 실제로 쥐고 HandAnimator가 두 손을 움직인다)
     /// - 손(장갑)은 항상 보인다.
@@ -10,31 +11,25 @@ namespace CleanBloom
     ///   분사 = 손잡이 당기기, 화로/급수대 = 앞으로 내밀기.
     /// - 봉투는 담은 쓰레기만큼 부푼다.
     /// </summary>
+=======
+    /// <summary>1인칭 양손과 장비의 표시만 담당한다. 도구 선택과 판정은 PlayerInteractor에 있다.</summary>
+>>>>>>> 2ae6368f0ac12dfb0e05c157bb151e4aa6abb6b9
     public class ToolHolder : MonoBehaviour
     {
         public PlayerInteractor interactor;
         public PlayerEquipment equipment;
+        public GameObject hand, handAndBag, mop, sprayer;
+        // 기존 씬 생성기가 연결하는 기본 손 참조.
+        [HideInInspector] public Transform[] fingers;
+        [HideInInspector] public Transform thumb;
+        [HideInInspector] public GameObject idle;
 
-        [Header("손")]
-        [Tooltip("항상 보이는 손(장갑)")]
-        public GameObject hand;
-        public bool alwaysShowHand = true;
-        [Tooltip("손가락 관절(접히는 축 = 로컬 X)")]
-        public Transform[] fingers;
-        public Transform thumb;
-        [Tooltip("손 모델(Art/Resources/Models/Hand/Hand.fbx)이 있으면 도형 손 대신 사용")]
-        public bool useHandModel = true;
-        [Tooltip("손 모델 크기: 손가락 끝 ~ 손목 커프 길이(m)")]
-        public float handModelLength = 0.24f;
-        [Tooltip("손 모델 손가락 끝 위치(손 기준 앞쪽, m)")]
-        public float handModelTip = 0.09f;
-        [Tooltip("손 모델 손가락이 접히는 배율(손가락 각도 대비)")]
-        public float handModelFingerBend = 1.3f;
-        [Tooltip("손 모델 엄지가 접히는 배율")]
-        public float handModelThumbBend = 0.6f;
-        [Tooltip("쥘 때 손 모델 손목이 살짝 숙여지는 정도")]
-        public float handModelGrabTilt = 0.08f;
+        [Header("1인칭 동작")]
+        [Range(.3f, 2f)] public float wipeSpeed = 1.15f;
+        [Range(.3f, 2f)] public float pumpSpeed = 1.25f;
+        [Range(0, 1)] public float stepMotion = .65f;
 
+<<<<<<< HEAD
         [Header("도구")]
         [Tooltip("봉투·걸레·분사기를 4면도 모양(ToolArt)으로 다시 조립")]
         public bool useToolArt = true;
@@ -158,69 +153,89 @@ namespace CleanBloom
                 handHomeRot = hand.transform.localRotation;
             }
             if (mop != null) mopStick = mop.transform.Find("Stick");
+=======
+        HandModel hands;
+        ToolArt tools;
+        Transform leftRig;
+        MopWipeEffect wipe;
+        WaterSprayEffect spray;
+        CleanFinishEffect finish;
+        Interactable lastWork;
+        ToolKind selected;
+        float workTime, age, stride, walking, change;
+        Transform carried;
+        Pose cupHome;
+        Vector3 cupScale, cupInView, reachOffset;
+        Quaternion cupToGrip;
+
+        void Awake()
+        {
+            if (!interactor) interactor = GetComponentInParent<PlayerInteractor>();
+            if (!equipment) equipment = GetComponentInParent<PlayerEquipment>();
+            // 두 손의 기준점이 카메라다. 예전 오른손 오프셋을 한 번 더 더하지 않는다.
+            transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+            var shader = Resources.Load<Shader>("Models/FirstPerson/FirstPerson");
+            hands = new HandModel(transform, shader);
+            hand.SetActive(false);
+            leftRig = ArtKit.Group("LeftHandRig", transform);
+            handAndBag.transform.SetParent(leftRig, false);
+            handAndBag.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+            handAndBag.SetActive(true);
+            tools = new ToolArt(handAndBag, mop, sprayer, equipment, shader);
+            mop.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+            sprayer.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+            wipe = new MopWipeEffect(mop);
+            spray = new WaterSprayEffect(sprayer);
+            selected = interactor.ActiveTool;
+            ApplyPose(0);
+>>>>>>> 2ae6368f0ac12dfb0e05c157bb151e4aa6abb6b9
         }
 
         void OnEnable()
         {
-            if (interactor != null) interactor.OnCompleted += ShowCompletion;
+            if (interactor) interactor.OnCompleted += ShowCompletion;
         }
 
         void OnDisable()
         {
-            if (interactor != null) interactor.OnCompleted -= ShowCompletion;
-            mopWipe?.Stop(immediate: true);
-            waterSpray?.Stop();
+            if (interactor) interactor.OnCompleted -= ShowCompletion;
+            RestoreCup();
+            wipe?.Stop(true);
+            spray?.Stop();
         }
 
-        /// <summary>
-        /// 왼쪽 아래에 '왼손 + 봉투'를 만든다. 왼손은 오른손을 좌우로 뒤집어 복사한 것(손 모델도 같이 붙음).
-        /// 봉투는 원래 자리(오른손)에서 왼손 쪽으로 옮긴다.
-        /// </summary>
-        void BuildLeftHand()
+        void OnDestroy()
         {
-            if (transform.parent == null) return;
-            leftRig = new GameObject("LeftHandRig").transform;
-            leftRig.SetParent(transform.parent, false);
-            leftRig.gameObject.layer = gameObject.layer;
-            leftBase = new Vector3(-baseLocalPos.x, baseLocalPos.y, baseLocalPos.z);
-            leftRig.localPosition = leftBase;
-            leftRig.localRotation = Quaternion.Euler(transform.localEulerAngles.x, -transform.localEulerAngles.y, -transform.localEulerAngles.z);
-
-            if (hand != null)
-            {
-                var mirror = new GameObject("Mirror").transform; // 좌우 뒤집기(오른손 → 왼손)
-                mirror.SetParent(leftRig, false);
-                mirror.gameObject.layer = gameObject.layer;
-                mirror.localScale = new Vector3(-1f, 1f, 1f);
-                leftHand = Instantiate(hand, mirror, false);
-                leftHand.name = "LeftHand";
-                leftHand.SetActive(true);
-            }
-            if (handAndBag != null)
-            {
-                var t = handAndBag.transform;
-                t.SetParent(leftRig, false); // 같은 로컬 자리 그대로 왼쪽으로
-                handAndBag.SetActive(true);
-            }
+            hands?.Dispose();
+            tools?.Dispose();
         }
 
         void ShowCompletion(Interactable item)
         {
+<<<<<<< HEAD
             if (anim != null)
             {
                 if (item is Trash) { pickupDone = true; TossCarried(item); }
                 else if (item is Furnace && handAndBag != null) StartCoroutine(TrashBitsToFurnace(item.transform, lastBagCount));
             }
             else if (item is Trash && bagInLeftHand && handAndBag != null) StartCoroutine(TossToBag(item.transform));
+=======
+            if (item is Trash)
+            {
+                RestoreCup();
+                tools.Receive();
+            }
+>>>>>>> 2ae6368f0ac12dfb0e05c157bb151e4aa6abb6b9
             if (item is WaterStation) return;
-            finishEffect ??= new CleanFinishEffect(transform);
-            finishEffect.Play(item, interactor.cam.transform);
+            finish ??= new CleanFinishEffect(transform);
+            finish.Play(item, interactor.cam.transform);
             if (item is Stain && LevelManager.Instance != null && LevelManager.Instance.FloorClean)
-                StartCoroutine(finishEffect.SweepFloor());
+                StartCoroutine(finish.SweepFloor());
         }
 
         void LateUpdate()
         {
+<<<<<<< HEAD
             if (anim != null)
             {
                 ViewmodelUpdate();
@@ -325,81 +340,141 @@ namespace CleanBloom
 
             UpdateHandPose(show, work != null ? (int)work.Tool : -1, wave);
             UpdateLeftHand(work != null ? (int)work.Tool : -1, wave);
+=======
+            if (Time.deltaTime > 0f) ApplyPose(Time.deltaTime);
+>>>>>>> 2ae6368f0ac12dfb0e05c157bb151e4aa6abb6b9
         }
 
-        /// <summary>왼손 + 봉투: 걷는 대로 따라오고, 화로에서는 봉투를 앞으로 내밀어 기울이고, 쓰레기가 들어오면 꽉 쥠.</summary>
-        void UpdateLeftHand(int workTool, float wave)
-        {
-            if (leftRig == null) return;
-            float w = Mathf.Abs(wave);
-            Vector3 target = leftBase + new Vector3(0f, 0.14f, 0f);
-            Quaternion tilt = Quaternion.identity;
-            float curlTarget = curlHold;
-            if (workTool == (int)ToolKind.Furnace)
-            {
-                target += new Vector3(0.06f, 0.02f + w * 0.02f, reach * 1.2f);      // 화로 쪽(가운데 앞)으로 내밀기
-                tilt = Quaternion.Euler(25f + w * 15f, 0f, -10f - w * 10f);         // 기울여 털어 넣기
-                curlTarget = curlHold;
-            }
-            bagPunch = Mathf.MoveTowards(bagPunch, 0f, Time.deltaTime * 4f);
-            if (bagPunch > 0f) curlTarget = Mathf.Lerp(curlHold, curlGrab, bagPunch);
-            target += Vector3.down * (Mathf.Sin(bagPunch * Mathf.PI) * 0.025f);   // 받는 순간 살짝 출렁
+        static float Ease(float from, float to, float p) =>
+            Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(from, to, p));
 
-            float k = Mathf.Clamp01(Time.deltaTime * 12f);
-            leftRig.localPosition = Vector3.Lerp(leftRig.localPosition, target, k);
-            var baseRot = Quaternion.Euler(transform.localEulerAngles.x, -transform.localEulerAngles.y, -transform.localEulerAngles.z);
-            leftRig.localRotation = Quaternion.Slerp(leftRig.localRotation, baseRot * tilt, k);
-            leftCurl = Mathf.Lerp(leftCurl, curlTarget, k);
-            if (leftModel != null) leftModel.SetCurl(leftCurl * handModelFingerBend, leftCurl * handModelThumbBend);
+        void ApplyPose(float dt)
+        {
+            var work = interactor.Current;
+            if (work != lastWork)
+            {
+                RestoreCup();
+                workTime = 0f;
+                lastWork = work;
+            }
+            if (selected != interactor.ActiveTool)
+            {
+                change = 1;
+                selected = interactor.ActiveTool;
+            }
+            age += dt;
+            workTime += dt;
+            change = Mathf.MoveTowards(change, 0, dt / .22f);
+            float p = interactor.CurrentProgress;
+            bool wiping = work && work.Tool == ToolKind.Mop;
+            bool pumping = work && work.Tool == ToolKind.Spray;
+            float stroke = Mathf.Repeat(workTime * wipeSpeed, 1f);
+            float pump = Mathf.Repeat(workTime * pumpSpeed, 1f);
+            bool holdingMop = selected == ToolKind.Mop;
+            bool holdingSpray = selected == ToolKind.Spray;
+            if (mop.activeSelf != holdingMop) mop.SetActive(holdingMop);
+            if (sprayer.activeSelf != holdingSpray) sprayer.SetActive(holdingSpray);
+
+            if (work is Trash) hands.Sample("Collect", p, dt);
+            else if (work is Furnace) hands.Sample("EmptyBag", p, dt);
+            else if (wiping) hands.Sample("Wipe", stroke, dt);
+            else if (pumping) hands.Sample("Pump", pump, dt);
+            else hands.Sample(holdingMop ? "MopGrip" : holdingSpray ? "SprayGrip" : "Carry", 0, dt);
+
+            walking = Mathf.MoveTowards(walking, work ? 0f : Mathf.Clamp01(GameInput.Move.magnitude), dt*6);
+            stride += dt * 9 * walking;
+            float step = Mathf.Sin(stride) * walking * stepMotion;
+            float bob = Mathf.Sin(2*stride) * walking * stepMotion;
+            transform.localPosition = new Vector3(.012f*step, .003f*Mathf.Sin(age*1.8f) + .007f*bob, 0);
+
+            var right = hands.Right;
+            float dip = .065f*Mathf.Sin(change*Mathf.PI);
+            right.position += transform.up * (-dip - .005f*step);
+            if (work is WaterStation)
+            {
+                float rinse = Mathf.Sin(p*Mathf.PI);
+                right.position += transform.TransformDirection(new Vector3(-.09f, .045f*Mathf.Cos(6*Mathf.PI*p), .14f))*rinse;
+            }
+
+            leftRig.position = hands.Left.position;
+            float pour = work is Furnace ? Ease(.08f,.48f,p)*(1-Ease(.76f,1,p)) : 0;
+            tools.Carry(dt, step, 2*Mathf.Sin(age*1.6f), pour);
+            if (work is Trash trash && trash.CupModel) CarryCup(trash.CupModel, p);
+
+            mop.transform.SetPositionAndRotation(right.position, transform.rotation);
+            float phase = stroke * 2 * Mathf.PI;
+            if (wiping) wipe.WipeAt((Stain)work, interactor.cam.transform, -phase);
+            else wipe.Stop(!holdingMop);
+            if (holdingMop) hands.MatchGrip(tools.FitShaft(wiping ? Mathf.Sin(phase) : 0));
+
+            if (holdingSpray)
+            {
+                // Blender 손뼈의 로컬 축을 분사기 손잡이 축에 맞춘다.
+                Quaternion grip = right.rotation * Quaternion.Euler(-90, 180, 0);
+                Quaternion orientation = grip * Quaternion.Euler(0,0,90);
+                // 교체 직후 빈손의 회전이 물통을 옆으로 눕히지 않게 한다.
+                orientation = Quaternion.Slerp(orientation, transform.rotation * Quaternion.Euler(-7,-35,3),
+                    Ease(.3f,.85f,change));
+                sprayer.transform.SetPositionAndRotation(right.position, orientation);
+                float pull = pumping ? Ease(0,.34f,pump)*(1-Ease(.5f,.8f,pump)) : 0;
+                tools.Squeeze(pull);
+                if (pumping) spray.SprayAt(work, tools.Tip, pull);
+            }
+            if (!pumping) spray.Stop();
         }
 
-        /// <summary>주운 쓰레기(컵 모양)가 작게 줄어들며 왼쪽 봉투 입구로 포물선을 그리며 날아 들어간다.</summary>
-        System.Collections.IEnumerator TossToBag(Transform trash)
+        // 판정은 바닥에 유지하고, 화면에서 손이 컵에 닿은 뒤에만 외형을 집어 올린다.
+        void CarryCup(Transform cup, float p)
         {
-            Transform art = trash != null ? trash.Find("CupArt") : null;
-            GameObject fly;
-            if (art != null)
-            {
-                fly = Instantiate(art.gameObject);
-                fly.transform.SetPositionAndRotation(art.position, art.rotation);
-            }
-            else
-            {
-                fly = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                var c = fly.GetComponent<Collider>();
-                if (c != null) Destroy(c);
-                fly.transform.position = trash != null ? trash.position : transform.position;
-                fly.transform.localScale = Vector3.one * 0.1f;
-            }
-            fly.name = "TossedTrash";
-            foreach (var c in fly.GetComponentsInChildren<Collider>()) Destroy(c);
-            Vector3 startScale = art != null ? Vector3.one : fly.transform.localScale;
-            fly.transform.localScale = startScale;
-            Vector3 from = fly.transform.position;
-            Quaternion fromRot = fly.transform.rotation;
-            float spin = Random.Range(-540f, 540f);
+            const float lift = .28f, contact = .39f;
+            var cam = interactor.cam.transform;
+            var grip = hands.CupGrip;
+            float grab = Ease(lift, contact, p);
+            float close = Ease(.32f, contact, p);
 
-            for (float t = 0f; t < 1f; t += Time.deltaTime / Mathf.Max(0.05f, tossTime))
+            // 바닥 컵의 화면 위치와 크기를 그대로 유지하면서 손과 같은 깊이로 옮긴다.
+            if (!carried)
             {
-                if (handAndBag == null) break;
-                Vector3 to = handAndBag.transform.TransformPoint(new Vector3(0f, -0.01f, 0.03f)); // 봉투 입구
-                float e = t * t * (3f - 2f * t);
-                Vector3 p = Vector3.Lerp(from, to, e) + Vector3.up * (Mathf.Sin(t * Mathf.PI) * 0.35f);
-                fly.transform.SetPositionAndRotation(p, fromRot * Quaternion.Euler(0f, spin * t, spin * 0.3f * t));
-                fly.transform.localScale = startScale * Mathf.Lerp(1f, 0.25f, e);
-                yield return null;
+                cupInView = cam.InverseTransformPoint(cup.position);
+                // 줍기 도중 고개를 돌려도 컵이 카메라 뒤를 통과하거나 과도하게 커지지 않게 한다.
+                cupInView.z = Mathf.Max(cupInView.z, Mathf.Max(.5f, cupInView.magnitude * .75f));
             }
-            Destroy(fly);
-            bagPunch = 1f; // 봉투가 받으며 출렁 + 왼손이 꽉 쥠
+            var palm = cam.InverseTransformPoint(grip.position);
+            float depthScale = palm.z / cupInView.z;
+            var target = cupInView * depthScale;
+            if (p <= contact) reachOffset = Vector3.ClampMagnitude(target - palm, .14f);
+
+            // 손을 펼친 채 컵 위에서 접근한다. 잡은 뒤에는 시선을 돌려도 손과 컵이 함께 움직인다.
+            float reach = Ease(.15f, lift, p) * (1 - Ease(contact, .54f, p));
+            var offset = cam.TransformDirection(reachOffset) * reach;
+            var approach = hands.Right.forward * (.08f * (1 - grab)) - hands.Right.up * (.045f * (1 - close));
+            hands.Right.position += offset + approach * reach;
+            grip.position += offset;
+            if (p < lift) return;
+            if (!carried)
+            {
+                carried = cup;
+                cupHome = new Pose(carried.position, carried.rotation);
+                cupScale = carried.localScale;
+                // 손목이 돌아가며 180도를 지날 때 보간 방향이 뒤집히지 않도록 시작 각도를 고정한다.
+                cupToGrip = Quaternion.Inverse(grip.rotation) * carried.rotation;
+                tools.HoldCup(carried);
+            }
+
+            float drop = Ease(.76f, .85f, p);
+            var mouth = tools.Mouth;
+            var center = Vector3.Lerp(cam.TransformPoint(target), grip.position, grab);
+            center = Vector3.Lerp(center, mouth.position - mouth.up * .06f, drop);
+            var rotation = grip.rotation * Quaternion.Slerp(cupToGrip, Quaternion.identity, Ease(lift, .365f, p));
+            rotation = Quaternion.Slerp(rotation, Quaternion.LookRotation(-mouth.forward, mouth.up), drop);
+            float scale = Mathf.Lerp(depthScale, .54f, close) * (1f - Ease(.79f, .85f, p));
+            carried.localScale = cupScale * scale;
+            carried.SetPositionAndRotation(center, rotation);
         }
 
-        /// <summary>
-        /// 들고 있는 도구에 맞춰 손을 세우고 돌린다.
-        /// 봉투 = 손등이 위, 매듭을 집음 / 걸레·분사기 = 손을 옆으로 세워(엄지 위) 손잡이를 감쌈.
-        /// 걸레 손잡이가 바닥 쪽으로 기울면 손목도 따라 돌아간다.
-        /// </summary>
-        void UpdateHandPose(GameObject show, int workTool, float wave)
+        void RestoreCup()
         {
+<<<<<<< HEAD
             if (hand == null || !gripTools) return;
             float w = Mathf.Abs(wave);
             Vector3 pos = handHomePos;
@@ -830,6 +905,14 @@ namespace CleanBloom
         static void Set(GameObject go, GameObject show)
         {
             if (go != null && go.activeSelf != (go == show)) go.SetActive(go == show);
+=======
+            reachOffset = Vector3.zero;
+            tools?.ReleaseCup();
+            if (!carried) return;
+            carried.SetPositionAndRotation(cupHome.position, cupHome.rotation);
+            carried.localScale = cupScale;
+            carried = null;
+>>>>>>> 2ae6368f0ac12dfb0e05c157bb151e4aa6abb6b9
         }
     }
 }

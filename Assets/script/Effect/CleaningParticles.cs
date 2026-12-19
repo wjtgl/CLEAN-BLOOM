@@ -6,6 +6,8 @@ namespace CleanBloom
     /// <summary>청소 효과용 입자. 렌더러마다 모양을 지정하고 한 머티리얼을 공유한다.</summary>
     static class CleaningParticles
     {
+        const float SizeMultiplier = 1.35f;
+
         // CleaningParticles.shader의 _Shape 순서
         public enum Shape { Drop, Mist, Ring, Star, Smile, Dust }
 
@@ -64,7 +66,7 @@ namespace CleanBloom
             {
                 position = position,
                 velocity = velocity,
-                startSize = size,
+                startSize = size * SizeMultiplier,
                 startLifetime = lifetime,
                 startColor = color,
                 rotation = rotation
