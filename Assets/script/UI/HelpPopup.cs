@@ -89,11 +89,11 @@ namespace CleanBloom
 
             var close = UIArt.NewButton(panel, "Close", C("Close"), LP(1356f, 75f, 138f, 138f), new Vector2(138f, 138f));
             close.onClick.AddListener(Close);
-            popup.prevButton = UIArt.NewButton(panel, "Previous", popup.prevOn, LP(510f, 854f, 120f, 120f), new Vector2(120f, 120f));
+            popup.prevButton = UIArt.NewButton(panel, "Previous", popup.prevOn, LP(518f, 852f, 104f, 104f), new Vector2(104f, 104f));
             popup.prevButton.onClick.AddListener(() => popup.SetPage(popup.page - 1));
-            popup.nextButton = UIArt.NewButton(panel, "Next", popup.nextOn, LP(906f, 854f, 120f, 120f), new Vector2(120f, 120f));
+            popup.nextButton = UIArt.NewButton(panel, "Next", popup.nextOn, LP(914f, 852f, 104f, 104f), new Vector2(104f, 104f));
             popup.nextButton.onClick.AddListener(() => popup.SetPage(popup.page + 1));
-            popup.indexImage = UIArt.NewImage(panel, "Index", popup.indexes[0], LP(668f, 869f, 200f, 90f), new Vector2(200f, 90f));
+            popup.indexImage = UIArt.NewImage(panel, "Index", popup.indexes[0], LP(668f, 859f, 200f, 90f), new Vector2(200f, 90f));
 
             popup.SetPage(0);
             root.SetActive(false);
