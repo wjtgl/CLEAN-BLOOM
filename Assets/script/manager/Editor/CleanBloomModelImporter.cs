@@ -3,15 +3,7 @@ using UnityEditor;
 
 namespace CleanBloom.EditorTools
 {
-<<<<<<< HEAD
-    /// <summary>
-    /// Art/Resources/Models 아래 모델(손 모델, 3D 청소 오브젝트)을 게임에서 읽을 수 있게 가져온다.
-    /// - 메시 읽기 허용(손 방향 맞추기, 걸레·분사기를 부분으로 자르기 위해)
-    /// - 재질은 게임에서 그림으로 만들기 때문에 가져오지 않음, 애니메이션 없음
-    /// - 이름이 _normal로 끝나는 그림은 노멀 맵으로, _baseColor는 일반 그림으로(최대 1024)
-    /// </summary>
-=======
->>>>>>> 2ae6368f0ac12dfb0e05c157bb151e4aa6abb6b9
+    /// <summary>손 애니메이션과 1인칭 도구 재질을 보존하고 청소 소품의 메시와 텍스처를 가져온다.</summary>
     public class CleanBloomModelImporter : AssetPostprocessor
     {
         const string Folder = "Assets/Art/Resources/Models/";

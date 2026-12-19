@@ -9,6 +9,7 @@ namespace CleanBloom
         public string trashId;
 
         internal Transform CupModel { get; set; }
+        internal float CupGripScale { get; set; }
         public override ToolKind Tool => ToolKind.Hand;
 
         protected override void Awake()

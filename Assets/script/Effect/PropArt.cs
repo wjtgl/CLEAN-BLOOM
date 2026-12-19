@@ -167,9 +167,11 @@ namespace CleanBloom
             var cup = ArtKit.Group("Cup", root, new Vector3(0f, ground, 0f),
                 new Vector3(Random.Range(-7f, 7f), Random.Range(0f, 360f), Random.Range(-7f, 7f)));
             // 3D 컵(Trash_Cup)이 있으면 그것으로
-            if (PropModels.Part("Trash_Cup", "Model", cup, null, new Vector3(0f, PropModels.CupBottom, 0f), PropModels.CupHeight) != null)
+            var model = PropModels.Part("Trash_Cup", "Model", cup, null, new Vector3(0f, PropModels.CupBottom, 0f), PropModels.CupHeight);
+            if (model != null)
             {
-                t.gameObject.AddComponent<PropAnim>().Init(PropAnim.Kind.Cup, t, cup);
+                // 3D 컵은 띠 지름이 약 127mm다. 손에 쥐었을 때 두 모델 모두 약 64mm가 된다.
+                SetCupGrip(t, cup, Vector3.up * .085f, .50f);
                 return;
             }
             ArtKit.Part(PrimitiveType.Cylinder, "Body", cup, new Vector3(0f, 0.08f, 0f), new Vector3(0.11f, 0.16f, 0.11f), ArtKit.Cream);
@@ -185,11 +187,16 @@ namespace CleanBloom
             ArtKit.Part(PrimitiveType.Cylinder, "Stripe", straw, new Vector3(0f, 0.05f, 0f), new Vector3(0.014f, 0.01f, 0.014f), ArtKit.White, default, false);
             ArtKit.Part(PrimitiveType.Cylinder, "Bend", straw, new Vector3(0.012f, 0.095f, 0f), new Vector3(0.013f, 0.03f, 0.013f), ArtKit.Mint, new Vector3(0, 0, -60f));
 
-            // 바닥 배치는 유지하고 손이 감싸는 띠의 중심을 회전·축소 기준으로 삼는다.
-            var center = sleeve.localPosition;
-            cup.position = sleeve.position;
+            SetCupGrip(t, cup, sleeve.localPosition, .54f);
+        }
+
+        // 바닥 배치는 유지하고 손이 감싸는 띠의 중심을 회전·축소 기준으로 삼는다.
+        static void SetCupGrip(Trash t, Transform cup, Vector3 center, float gripScale)
+        {
+            cup.position = cup.TransformPoint(center);
             foreach (Transform part in cup) part.localPosition -= center;
             t.CupModel = cup;
+            t.CupGripScale = gripScale;
         }
 
         // ───────────────────────── 화로 ─────────────────────────
@@ -286,11 +293,7 @@ namespace CleanBloom
     /// <summary>작업 중인 화로의 불꽃, 세척대 물방울, 얼룩의 움직임을 표시한다.</summary>
     public class PropAnim : MonoBehaviour
     {
-<<<<<<< HEAD
-        public enum Kind { Stain, Cup, Furnace, Station, Bounce }
-=======
-        public enum Kind { Stain, Furnace = 2, Station }
->>>>>>> 2ae6368f0ac12dfb0e05c157bb151e4aa6abb6b9
+        public enum Kind { Stain, Furnace = 2, Station, Bounce }
 
         public Kind kind;
         public Interactable target;
