@@ -316,21 +316,14 @@ namespace CleanBloom.EditorTools
         // 좌표: x -6~6, z -3.5~3.5. 플레이어는 왼쪽 입구(-5.2, 0)에서 +x를 바라보고 시작.
         // 시설 회전 y: -90 = 입구(-x) 쪽, 90 = +x 쪽, 180 = 아래(-z) 쪽, 0 = 위(+z) 쪽을 바라봄
 
-        class Deco
-        {
-            public PrimitiveType type; public Vector3 pos; public Vector3 scale; public Color color; public string name;
-            public Deco(string n, PrimitiveType t, Vector3 p, Vector3 s, Color c) { name = n; type = t; pos = p; scale = s; color = c; }
-        }
-
         class LevelDef
         {
             public string key;
-            public Color floor, wall, trashColor, mopColor, sprayColor;
+            public Color trashColor, mopColor, sprayColor;
             public string trashName, mopName, sprayName;
             public Vector3[] trash, mop, spray;
             public Vector4[] furnaces;  // x, z, 회전y
             public Vector4[] stations;
-            public Deco[] decos = new Deco[0];
         }
 
         static Vector3 P(float x, float z) => new Vector3(x, 0f, z);
@@ -344,7 +337,6 @@ namespace CleanBloom.EditorTools
                 new LevelDef
                 {
                     key = "Cafe",
-                    floor = new Color(0.95f, 0.92f, 0.82f), wall = new Color(0.72f, 0.92f, 0.85f),
                     trashName = "PaperCup", trashColor = Color.white,
                     mopName = "Footprint", mopColor = new Color(0.35f, 0.22f, 0.12f),
                     sprayName = "DrySoil", sprayColor = new Color(0.6f, 0.45f, 0.28f),
@@ -353,18 +345,11 @@ namespace CleanBloom.EditorTools
                     spray = new[] { P(-2f, 2.6f), P(-0.5f, 2.6f), P(1f, 2.6f) },
                     furnaces = new[] { F(5.2f, 2.3f, -90) },
                     stations = new[] { F(5.2f, -2.3f, -90) },
-                    decos = new[]
-                    {
-                        new Deco("Flowerbed", PrimitiveType.Cube, new Vector3(-0.5f, 0.25f, 3.25f), new Vector3(4f, 0.5f, 0.5f), new Color(0.45f, 0.7f, 0.4f)),
-                        new Deco("PlantPot", PrimitiveType.Cylinder, new Vector3(-5.4f, 0.3f, -3f), new Vector3(0.5f, 0.3f, 0.5f), new Color(0.85f, 0.55f, 0.4f)),
-                        new Deco("DaisyChair", PrimitiveType.Cylinder, new Vector3(3.5f, 0.25f, -3.1f), new Vector3(0.6f, 0.25f, 0.6f), new Color(1f, 0.95f, 0.6f)),
-                    }
                 },
                 // 레벨 2 셀프 세탁소: 대상 13 (포장지 5, 비눗물 5, 마른 세제 3), 화로 1(오른쪽 위), 급수대 1(왼쪽 위)
                 new LevelDef
                 {
                     key = "Laundry",
-                    floor = new Color(0.72f, 0.85f, 0.95f), wall = new Color(0.85f, 0.93f, 1f),
                     trashName = "DetergentWrapper", trashColor = new Color(1f, 0.9f, 0.5f),
                     mopName = "SoapPuddle", mopColor = new Color(0.95f, 0.97f, 1f),
                     sprayName = "DryDetergent", sprayColor = new Color(0.55f, 0.6f, 0.75f),
@@ -373,22 +358,11 @@ namespace CleanBloom.EditorTools
                     spray = new[] { P(4.2f, -0.5f), P(4.6f, 0.6f), P(3.6f, -1.4f) },
                     furnaces = new[] { F(5.2f, 2.3f, -90) },
                     stations = new[] { F(-3.8f, 2.9f, 180) },
-                    decos = new[]
-                    {
-                        new Deco("Washer_N1", PrimitiveType.Cube, new Vector3(-1.5f, 0.45f, 3f), new Vector3(0.9f, 0.9f, 0.8f), Color.white),
-                        new Deco("Washer_N2", PrimitiveType.Cube, new Vector3(0f, 0.45f, 3f), new Vector3(0.9f, 0.9f, 0.8f), Color.white),
-                        new Deco("Washer_N3", PrimitiveType.Cube, new Vector3(1.5f, 0.45f, 3f), new Vector3(0.9f, 0.9f, 0.8f), Color.white),
-                        new Deco("Washer_S1", PrimitiveType.Cube, new Vector3(-1.5f, 0.45f, -3f), new Vector3(0.9f, 0.9f, 0.8f), Color.white),
-                        new Deco("Washer_S2", PrimitiveType.Cube, new Vector3(0f, 0.45f, -3f), new Vector3(0.9f, 0.9f, 0.8f), Color.white),
-                        new Deco("Washer_S3", PrimitiveType.Cube, new Vector3(1.5f, 0.45f, -3f), new Vector3(0.9f, 0.9f, 0.8f), Color.white),
-                        new Deco("YellowCart", PrimitiveType.Cube, new Vector3(-5.4f, 0.4f, -2.9f), new Vector3(0.8f, 0.8f, 0.6f), new Color(1f, 0.85f, 0.2f)),
-                    }
                 },
                 // 레벨 3 도예 공방: 대상 15 (포장 종이 6, 젖은 점토 5, 굳은 흙 4), 화로 1(위쪽), 급수대 2(서로 반대쪽)
                 new LevelDef
                 {
                     key = "Pottery",
-                    floor = new Color(1f, 0.88f, 0.78f), wall = new Color(0.98f, 0.8f, 0.68f),
                     trashName = "WrappingPaper", trashColor = new Color(0.95f, 0.95f, 0.88f),
                     mopName = "WetClay", mopColor = new Color(0.55f, 0.35f, 0.25f),
                     sprayName = "HardClay", sprayColor = new Color(0.7f, 0.5f, 0.35f),
@@ -397,20 +371,11 @@ namespace CleanBloom.EditorTools
                     spray = new[] { P(-3.5f, 2.7f), P(-2.3f, 2.7f), P(2.5f, -2.7f), P(3.7f, -2.7f) },
                     furnaces = new[] { F(0f, 3f, 180) },
                     stations = new[] { F(5.2f, -2.6f, -90), F(-5.2f, 2.6f, 90) },
-                    decos = new[]
-                    {
-                        new Deco("LowWorkbench", PrimitiveType.Cube, new Vector3(0f, 0.35f, 0f), new Vector3(3f, 0.7f, 1.2f), new Color(0.75f, 0.55f, 0.4f)),
-                        new Deco("PotteryWheel", PrimitiveType.Cylinder, new Vector3(-3f, 0.3f, -0.6f), new Vector3(0.7f, 0.3f, 0.7f), new Color(0.6f, 0.6f, 0.65f)),
-                        new Deco("Jar_1", PrimitiveType.Cylinder, new Vector3(-1f, 0.45f, -3.1f), new Vector3(0.6f, 0.45f, 0.6f), new Color(0.85f, 0.5f, 0.35f)),
-                        new Deco("Jar_2", PrimitiveType.Cylinder, new Vector3(1.4f, 0.45f, 3.1f), new Vector3(0.6f, 0.45f, 0.6f), new Color(0.85f, 0.5f, 0.35f)),
-                        new Deco("Shelf", PrimitiveType.Cube, new Vector3(3.1f, 0.6f, -3.3f), new Vector3(2f, 1.2f, 0.3f), new Color(0.65f, 0.45f, 0.3f)),
-                    }
                 },
                 // 레벨 4 바닷가 선착장: 대상 17 (포장지 7, 젖은 발자국 6, 소금 자국 4), 화로 2, 급수대 2 (양쪽 끝)
                 new LevelDef
                 {
                     key = "Dock",
-                    floor = new Color(0.9f, 0.78f, 0.6f), wall = new Color(0.25f, 0.65f, 0.65f),
                     trashName = "SnackWrapper", trashColor = new Color(1f, 0.6f, 0.6f),
                     mopName = "WetFootprint", mopColor = new Color(0.45f, 0.35f, 0.25f),
                     sprayName = "SaltMark", sprayColor = new Color(0.97f, 0.97f, 0.97f),
@@ -419,14 +384,6 @@ namespace CleanBloom.EditorTools
                     spray = new[] { P(-3.5f, -2.8f), P(-1.8f, -2.8f), P(0.8f, -2.8f), P(2.5f, -2.8f) },
                     furnaces = new[] { F(5.2f, 2.3f, -90), F(-5.2f, -2.3f, 90) },
                     stations = new[] { F(5.2f, -2.3f, -90), F(-5.2f, 2.3f, 90) },
-                    decos = new[]
-                    {
-                        new Deco("Railing_N", PrimitiveType.Cube, new Vector3(0f, 0.5f, 3.35f), new Vector3(12f, 1f, 0.1f), new Color(0.15f, 0.7f, 0.7f)),
-                        new Deco("Railing_S", PrimitiveType.Cube, new Vector3(0f, 0.5f, -3.35f), new Vector3(12f, 1f, 0.1f), new Color(0.15f, 0.7f, 0.7f)),
-                        new Deco("Kiosk", PrimitiveType.Cylinder, new Vector3(0f, 0.8f, 2.95f), new Vector3(1.4f, 0.8f, 0.8f), new Color(1f, 0.8f, 0.55f)),
-                        new Deco("Crate_1", PrimitiveType.Cube, new Vector3(3.9f, 0.3f, -3f), new Vector3(0.6f, 0.6f, 0.6f), new Color(0.7f, 0.5f, 0.3f)),
-                        new Deco("Crate_2", PrimitiveType.Cube, new Vector3(-3.9f, 0.3f, 3f), new Vector3(0.6f, 0.6f, 0.6f), new Color(0.7f, 0.5f, 0.3f)),
-                    }
                 },
             };
         }
@@ -441,23 +398,11 @@ namespace CleanBloom.EditorTools
             light.transform.rotation = Quaternion.Euler(55f, -30f, 0f);
 
             string k = d.key;
-            var mFloor = Mat(k + "_Floor", d.floor);
-            var mWall = Mat(k + "_Wall", d.wall);
             var mFurnace = Mat("Furnace_Orange", Orange);
             var mWater = Mat("WaterStation_Sky", Sky);
             var mTrash = Mat(k + "_Trash_" + d.trashName, d.trashColor);
             var mMop = Mat(k + "_Stain_" + d.mopName, d.mopColor);
             var mSpray = Mat(k + "_Stain_" + d.sprayName, d.sprayColor);
-
-            // 12m × 7m 바닥과 벽 (벽 너머 대상은 선택되지 않음)
-            var env = new GameObject("Environment").transform;
-            Prim(PrimitiveType.Plane, "Floor", env, Vector3.zero, new Vector3(1.2f, 1f, 0.7f), mFloor);
-            Prim(PrimitiveType.Cube, "Wall_N", env, new Vector3(0, 1.25f, 3.6f), new Vector3(12.4f, 2.5f, 0.2f), mWall);
-            Prim(PrimitiveType.Cube, "Wall_S", env, new Vector3(0, 1.25f, -3.6f), new Vector3(12.4f, 2.5f, 0.2f), mWall);
-            Prim(PrimitiveType.Cube, "Wall_E", env, new Vector3(6.1f, 1.25f, 0), new Vector3(0.2f, 2.5f, 7f), mWall);
-            Prim(PrimitiveType.Cube, "Wall_W", env, new Vector3(-6.1f, 1.25f, 0), new Vector3(0.2f, 2.5f, 7f), mWall);
-            foreach (var deco in d.decos)
-                Prim(deco.type, deco.name, env, deco.pos, deco.scale, Mat(k + "_" + deco.name, deco.color));
 
             // 시설
             var facilities = new GameObject("Facilities").transform;
@@ -465,6 +410,8 @@ namespace CleanBloom.EditorTools
                 BuildFurnace(facilities, "Furnace_" + (i + 1), d.furnaces[i], mFurnace);
             for (int i = 0; i < d.stations.Length; i++)
                 BuildWaterStation(facilities, "WaterStation_" + (i + 1), d.stations[i], mWater);
+
+            BloomScenery.Install(index, light, facilities);
 
             // 청소 대상
             var targets = new GameObject("CleanTargets").transform;
