@@ -130,6 +130,12 @@ namespace CleanBloom
             float ground = -t.transform.lossyScale.y; // 원래 원기둥 바닥
             var cup = ArtKit.Group("Cup", root, new Vector3(0f, ground, 0f),
                 new Vector3(Random.Range(-7f, 7f), Random.Range(0f, 360f), Random.Range(-7f, 7f)));
+            // 3D 컵(Trash_Cup)이 있으면 그것으로
+            if (PropModels.Part("Trash_Cup", "Model", cup, null, new Vector3(0f, PropModels.CupBottom, 0f), PropModels.CupHeight) != null)
+            {
+                t.gameObject.AddComponent<PropAnim>().Init(PropAnim.Kind.Cup, t, cup);
+                return;
+            }
             ArtKit.Part(PrimitiveType.Cylinder, "Body", cup, new Vector3(0f, 0.08f, 0f), new Vector3(0.11f, 0.16f, 0.11f), ArtKit.Cream);
             ArtKit.Part(PrimitiveType.Cylinder, "Bottom", cup, new Vector3(0f, 0.012f, 0f), new Vector3(0.1f, 0.024f, 0.1f), ArtKit.Cream);
             ArtKit.Part(PrimitiveType.Cylinder, "Sleeve", cup, new Vector3(0f, 0.085f, 0f), new Vector3(0.118f, 0.065f, 0.118f), ArtKit.Orange);
@@ -151,6 +157,15 @@ namespace CleanBloom
             HideOld(f.transform, "Body");
             if (f.lid != null) foreach (var r in f.lid.GetComponentsInChildren<Renderer>(true)) r.enabled = false;
             var root = ArtKit.Group("FurnaceArt", f.transform);
+            // 3D 화로(Furnace)가 있으면 그것으로. 넣는 동안 통통 튀며 받아먹음
+            var model = PropModels.Part("Furnace", "Model", root, null, new Vector3(0f, PropModels.FurnaceBottom, 0f), PropModels.FurnaceHeight);
+            if (model != null)
+            {
+                var a = f.gameObject.AddComponent<PropAnim>();
+                a.Init(PropAnim.Kind.Bounce, f, null);
+                a.bounce = model.transform;
+                return;
+            }
             ArtKit.Part(PrimitiveType.Cube, "Body", root, new Vector3(0f, 0.5f, 0f), new Vector3(0.9f, 0.85f, 0.75f), ArtKit.Orange);
             ArtKit.Part(PrimitiveType.Cube, "Slot", root, new Vector3(0f, 0.8f, 0.372f), new Vector3(0.5f, 0.07f, 0.02f), ArtKit.Dark, default, false);
             ArtKit.Part(PrimitiveType.Cube, "Door", root, new Vector3(0f, 0.44f, 0.376f), new Vector3(0.48f, 0.44f, 0.02f), ArtKit.Cream);
@@ -181,6 +196,22 @@ namespace CleanBloom
             HideOld(w.transform, "Basin");
             HideOld(w.transform, "Faucet");
             var root = ArtKit.Group("WashArt", w.transform);
+            // 3D 세척대(WashStation)가 있으면 그것으로. 씻는 동안 수도꼭지에서 물방울이 떨어짐
+            var model = PropModels.Part("WashStation", "Model", root, null, new Vector3(0f, PropModels.StationBottom, 0f), PropModels.StationHeight);
+            if (model != null)
+            {
+                float h = PropModels.StationHeight;
+                Vector3 spout = (PropModels.StationSpout - new Vector3(0f, PropModels.StationBottom, 0f)) * h;
+                var drop = ArtKit.Part(PrimitiveType.Sphere, "Drip", root, spout, Vector3.one * 0.04f, ArtKit.Water, default, false);
+                drop.gameObject.SetActive(false);
+                var a = w.gameObject.AddComponent<PropAnim>();
+                a.Init(PropAnim.Kind.Station, w, null);
+                a.extra = drop;
+                a.bounce = model.transform;
+                a.dripFrom = spout + new Vector3(0f, -0.02f, 0f);
+                a.dripTo = new Vector3(spout.x, (0.03f - PropModels.StationBottom) * h, spout.z);
+                return;
+            }
             ArtKit.Part(PrimitiveType.Cube, "Tub", root, new Vector3(0f, 0.45f, 0f), new Vector3(1.1f, 0.5f, 0.72f), ArtKit.Sky);
             ArtKit.Part(PrimitiveType.Cube, "Rim", root, new Vector3(0f, 0.72f, 0f), new Vector3(1.18f, 0.08f, 0.8f), ArtKit.SkyLight);
             var water = ArtKit.Part(PrimitiveType.Cube, "Water", root, new Vector3(0f, 0.75f, 0.02f), new Vector3(1.02f, 0.02f, 0.6f), ArtKit.Water, default, false);
@@ -213,12 +244,17 @@ namespace CleanBloom
     /// <summary>소품 움직임: 작업 중인 대상이 자기면 반응한다(컵 찌그러짐, 화로 불꽃, 세척대 물방울, 얼룩 반짝임).</summary>
     public class PropAnim : MonoBehaviour
     {
-        public enum Kind { Stain, Cup, Furnace, Station }
+        public enum Kind { Stain, Cup, Furnace, Station, Bounce }
 
         public Kind kind;
         public Interactable target;
         public Transform part;
         public Transform extra;
+        [Tooltip("작업하는 동안 통통 튀는 3D 모델(없으면 안 함)")]
+        public Transform bounce;
+        public Vector3 dripFrom = new Vector3(0f, 0.98f, -0.11f), dripTo = new Vector3(0f, 0.76f, -0.11f);
+        Vector3 bounceScale = Vector3.one;
+        bool bounceReady;
 
         static PlayerInteractor player;
         static float nextFind;
@@ -270,9 +306,12 @@ namespace CleanBloom
                         if (on)
                         {
                             float fall = (t * 2.2f) % 1f;
-                            extra.localPosition = new Vector3(0f, Mathf.Lerp(0.98f, 0.76f, fall * fall), -0.11f);
+                            extra.localPosition = Vector3.Lerp(dripFrom, dripTo, fall * fall);
                         }
                     }
+                    break;
+
+                case Kind.Bounce:
                     break;
 
                 case Kind.Stain: // 닦는 동안 살짝 흔들림(줄어드는 건 Stain이 함)
@@ -280,6 +319,15 @@ namespace CleanBloom
                         transform.localRotation = Quaternion.Euler(0f, Mathf.Sin(t * 20f) * 2f * active, 0f) * baseRot;
                     break;
             }
+        }
+
+        void LateUpdate()
+        {
+            if (bounce == null) return;
+            if (!bounceReady) { bounceScale = bounce.localScale; bounceReady = true; }
+            // 바닥에 붙은 채로 위아래로 늘었다 줄었다(작업 중일 때만)
+            float w = Mathf.Sin((Time.time + seed) * 14f) * active;
+            bounce.localScale = new Vector3(bounceScale.x * (1f - 0.03f * w), bounceScale.y * (1f + 0.06f * w), bounceScale.z * (1f - 0.03f * w));
         }
 
         Quaternion baseRot;

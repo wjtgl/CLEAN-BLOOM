@@ -62,6 +62,35 @@ namespace CleanBloom
             return m;
         }
 
+        /// <summary>3D 모델용 재질: 바탕 그림 + (있으면) 노멀 그림. 씬의 재질(URP Lit)을 바탕으로 만든다.</summary>
+        public static Material Textured(Texture2D albedo, Texture2D normal)
+        {
+            Material m;
+            if (template != null) m = new Material(template);
+            else
+            {
+                var sh = Shader.Find("Universal Render Pipeline/Lit");
+                if (sh == null) sh = Shader.Find("Standard");
+                m = new Material(sh);
+            }
+            m.name = "Model_" + (albedo != null ? albedo.name : "Plain");
+            m.color = Color.white;
+            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", Color.white);
+            if (albedo != null)
+            {
+                m.mainTexture = albedo;
+                if (m.HasProperty("_BaseMap")) m.SetTexture("_BaseMap", albedo);
+            }
+            if (normal != null && m.HasProperty("_BumpMap"))
+            {
+                m.SetTexture("_BumpMap", normal);
+                m.EnableKeyword("_NORMALMAP");
+            }
+            if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", 0.3f);
+            if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", 0f);
+            return m;
+        }
+
         /// <summary>충돌체 없는 도형 하나. scale은 지름·높이 그대로(m) — 원기둥 높이도 scale.y 그대로 쓰도록 맞춤.</summary>
         public static Transform Part(PrimitiveType t, string name, Transform parent, Vector3 pos, Vector3 size, Color c,
             Vector3 euler = default, bool shadows = true)

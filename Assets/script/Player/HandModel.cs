@@ -167,43 +167,49 @@ namespace CleanBloom
 
     /// <summary>
     /// 뼈 없는 손 모델의 손가락을 메시를 직접 휘어서 접는다.
-    /// 손 기준(손가락 = +Z, 손등 = +Y)에서 손가락 마디선 앞쪽은 X축으로 말아 쥐고,
-    /// 엄지는 손바닥 쪽으로 접는다. 비율은 Clean Bloom 장갑 모델(Hand.fbx)을 재서 정함.
+    /// 손가락마다 관절 3개(손가락 뿌리 · 가운데 · 끝마디)를 차례로 접고, 엄지는 손바닥 쪽으로 감싼다.
+    /// 관절 위치는 Clean Bloom 장갑 모델(Hand.fbx)을 재서 정함(손 길이 0.24 m, 손가락 끝 +0.09 m 기준, 크기에 맞춰 늘어남).
+    /// SetCurl(전체 쥐는 각도, 엄지 각도): 0 = 편 손, 70 = 손잡이를 쥔 손, 90 = 주먹.
     /// </summary>
     public class HandRig
     {
         public readonly Transform pivot;
 
-        // 손 길이(손가락 끝~손목 커프) 대비 비율
-        const float FingerLen = 0.25f;   // 손가락 길이
-        const float PalmHalf = 0.21f;    // 손바닥 반폭(이보다 바깥 = 엄지)
-        const float ThumbBand = 0.12f;   // 엄지가 완전히 접히는 데까지의 폭
-        const float ThumbFrom = 0.64f;   // 손가락 끝에서 이만큼 뒤까지만 엄지로 봄
+        const float RefLength = 0.24f, RefTip = 0.09f;
+        const float JointMcp = -0.02f, JointPip = 0.03f, JointDip = 0.063f;   // 손가락 뿌리 / 가운데 / 끝마디
+        const float Blend = 0.007f, CenterY = 0.002f;
+        const float PalmEdge = 0.046f;                                        // 이보다 바깥(엄지 쪽) = 엄지
+        const float ThumbPivotX = 0.036f, ThumbPivotZ = -0.078f;
+        const float ThumbMinZ = -0.105f, ThumbMaxZ = 0.035f;
+        const float PinkyShift = 0.010f;                                      // 새끼손가락은 짧아서 관절이 뒤에 있음
 
         readonly List<Part> parts = new List<Part>();
         readonly int thumbSign;
-        readonly float zKnuckle, yKnuckle, fingerLen, palmHalf, thumbBand, zThumbEnd;
-        float lastCurl = float.NaN;
+        readonly float yc, zMcp, zPip, zDip;
+        readonly Vector3 thumbPivot;
+        float lastCurl = float.NaN, lastThumb = float.NaN;
 
         class Part
         {
             public Mesh mesh;
-            public Matrix4x4 toPivot, fromPivot;
+            public Matrix4x4 fromPivot;
             public Vector3[] p0, n0, outV, outN;
+            public float[] wMcp, wPip, wDip, wThumb, dz;
         }
 
         public HandRig(Transform pivot, GameObject model, float handLength, float tipForward, int thumbSign)
         {
             this.pivot = pivot;
             this.thumbSign = thumbSign;
-            fingerLen = FingerLen * handLength;
-            palmHalf = PalmHalf * handLength;
-            thumbBand = ThumbBand * handLength;
-            zKnuckle = tipForward - fingerLen;
-            zThumbEnd = tipForward - ThumbFrom * handLength;
+            float s = handLength / RefLength;
+            zMcp = JointZ(JointMcp, tipForward, s); zPip = JointZ(JointPip, tipForward, s); zDip = JointZ(JointDip, tipForward, s);
+            yc = CenterY * s;
+            float blend = Blend * s;
+            float edge = PalmEdge * s;
+            float thumbMin = JointZ(ThumbMinZ, tipForward, s), thumbMax = JointZ(ThumbMaxZ, tipForward, s);
+            thumbPivot = new Vector3(thumbSign * ThumbPivotX * s, 0f, JointZ(ThumbPivotZ, tipForward, s));
 
             var pivotInv = pivot.worldToLocalMatrix;
-            float ySum = 0f; int yN = 0;
             foreach (var mf in model.GetComponentsInChildren<MeshFilter>(true))
             {
                 if (mf.sharedMesh == null || !mf.sharedMesh.isReadable) continue;
@@ -211,60 +217,71 @@ namespace CleanBloom
                 mesh.name = mf.sharedMesh.name + "_Rig";
                 mesh.MarkDynamic();
                 mf.sharedMesh = mesh;
-                var part = new Part { mesh = mesh };
-                part.toPivot = pivotInv * mf.transform.localToWorldMatrix;
-                part.fromPivot = part.toPivot.inverse;
+                var toPivot = pivotInv * mf.transform.localToWorldMatrix;
+                var part = new Part { mesh = mesh, fromPivot = toPivot.inverse };
                 var vs = mesh.vertices;
                 var ns = mesh.normals;
-                part.p0 = new Vector3[vs.Length];
-                part.n0 = new Vector3[vs.Length];
-                for (int i = 0; i < vs.Length; i++)
+                int n = vs.Length;
+                part.p0 = new Vector3[n]; part.n0 = new Vector3[n];
+                part.outV = new Vector3[n]; part.outN = new Vector3[n];
+                part.wMcp = new float[n]; part.wPip = new float[n]; part.wDip = new float[n];
+                part.wThumb = new float[n]; part.dz = new float[n];
+                for (int i = 0; i < n; i++)
                 {
-                    part.p0[i] = part.toPivot.MultiplyPoint3x4(vs[i]);
-                    part.n0[i] = ns != null && ns.Length == vs.Length ? part.toPivot.MultiplyVector(ns[i]).normalized : Vector3.up;
-                    var p = part.p0[i];
-                    if (Mathf.Abs(p.z - zKnuckle) < fingerLen * 0.3f && Mathf.Abs(p.x) < palmHalf) { ySum += p.y; yN++; }
+                    var p = toPivot.MultiplyPoint3x4(vs[i]);
+                    part.p0[i] = p;
+                    part.n0[i] = ns != null && ns.Length == n ? toPivot.MultiplyVector(ns[i]).normalized : Vector3.up;
+                    float side = p.x * thumbSign;   // + = 엄지 쪽
+                    float thumbW = Smooth(edge - 0.002f * s, edge + 0.012f * s, side) * (p.z > thumbMin && p.z < thumbMax ? 1f : 0f);
+                    float dz = -PinkyShift * s * Smooth(0.022f * s, 0.045f * s, -side);
+                    float z = p.z - dz;
+                    float finger = 1f - thumbW;
+                    part.wThumb[i] = thumbW;
+                    part.dz[i] = dz;
+                    part.wMcp[i] = Smooth(zMcp - blend, zMcp + blend, z) * finger;
+                    part.wPip[i] = Smooth(zPip - blend, zPip + blend, z) * finger;
+                    part.wDip[i] = Smooth(zDip - blend, zDip + blend, z) * finger;
                 }
-                part.outV = new Vector3[vs.Length];
-                part.outN = new Vector3[vs.Length];
                 parts.Add(part);
             }
-            yKnuckle = yN > 0 ? ySum / yN : 0f;
         }
 
-        /// <param name="fingerDeg">손가락이 접히는 전체 각도(도)</param>
-        /// <param name="thumbDeg">엄지가 접히는 각도(도)</param>
-        public void SetCurl(float fingerDeg, float thumbDeg)
+        /// <summary>기준 손(0.24 m, 끝 +0.09)에서 잰 z를 실제 손 크기·위치로 옮김.</summary>
+        static float JointZ(float refZ, float tipForward, float s) => tipForward + (refZ - RefTip) * s;
+
+        static float Smooth(float a, float b, float x)
         {
-            float key = fingerDeg * 1000f + thumbDeg;
-            if (!float.IsNaN(lastCurl) && Mathf.Abs(key - lastCurl) < 0.3f) return;
-            lastCurl = key;
+            float t = Mathf.Clamp01((x - a) / (b - a));
+            return t * t * (3f - 2f * t);
+        }
+
+        /// <param name="curl">손가락 전체를 쥐는 정도(도): 0 편 손 ~ 90 주먹. 관절마다 0.75 / 1.05 / 0.65 배로 나눠 접음</param>
+        /// <param name="thumb">엄지를 손바닥 쪽으로 감싸는 각도(도)</param>
+        public void SetCurl(float curl, float thumb)
+        {
+            if (!float.IsNaN(lastCurl) && Mathf.Abs(curl - lastCurl) < 0.25f && Mathf.Abs(thumb - lastThumb) < 0.25f) return;
+            lastCurl = curl; lastThumb = thumb;
+            float a1 = 0.75f * curl, a2 = 1.05f * curl, a3 = 0.65f * curl;
+            var thumbRot = Quaternion.AngleAxis(-thumbSign * 0.55f * thumb, Vector3.up) * Quaternion.AngleAxis(-thumbSign * thumb, Vector3.forward);
 
             foreach (var part in parts)
             {
                 for (int i = 0; i < part.p0.Length; i++)
                 {
-                    Vector3 p = part.p0[i];
-                    Vector3 n = part.n0[i];
-                    float side = p.x * thumbSign;
-
-                    if (side > palmHalf && p.z > zThumbEnd)
+                    Vector3 p0 = part.p0[i];
+                    Vector3 p = p0, n = part.n0[i];
+                    float dz = part.dz[i];
+                    // 끝마디 → 가운데 → 뿌리 순서로 접어야 앞 관절이 뒤 관절을 따라 움직임
+                    Bend(ref p, ref n, zDip + dz, a3 * part.wDip[i]);
+                    Bend(ref p, ref n, zPip + dz, a2 * part.wPip[i]);
+                    Bend(ref p, ref n, zMcp + dz, a1 * part.wMcp[i]);
+                    float tw = part.wThumb[i];
+                    if (tw > 0f)
                     {
-                        // 엄지: 손바닥 쪽(아래)으로 접기
-                        float w = Mathf.Clamp01((side - palmHalf) / thumbBand);
-                        var q = Quaternion.AngleAxis(-thumbSign * thumbDeg * w, Vector3.forward);
-                        var c = new Vector3(thumbSign * palmHalf, yKnuckle, 0f);
-                        p = c + q * (p - c);
-                        n = q * n;
-                    }
-                    else if (p.z > zKnuckle)
-                    {
-                        // 손가락: 마디선부터 끝으로 갈수록 더 말림
-                        float w = Mathf.Clamp01((p.z - zKnuckle) / fingerLen);
-                        var q = Quaternion.AngleAxis(fingerDeg * w, Vector3.right);
-                        var c = new Vector3(0f, yKnuckle, zKnuckle);
-                        p = c + q * (p - c);
-                        n = q * n;
+                        Vector3 tp = thumbPivot + thumbRot * (p0 - thumbPivot);
+                        Vector3 tn = thumbRot * part.n0[i];
+                        p = Vector3.Lerp(p, tp, tw);
+                        n = Vector3.Lerp(n, tn, tw);
                     }
                     part.outV[i] = part.fromPivot.MultiplyPoint3x4(p);
                     part.outN[i] = part.fromPivot.MultiplyVector(n).normalized;
@@ -273,6 +290,15 @@ namespace CleanBloom
                 part.mesh.normals = part.outN;
                 part.mesh.RecalculateBounds();
             }
+        }
+
+        void Bend(ref Vector3 p, ref Vector3 n, float jointZ, float deg)
+        {
+            if (deg == 0f) return;
+            var q = Quaternion.AngleAxis(deg, Vector3.right);
+            var c = new Vector3(0f, yc, jointZ);
+            p = c + q * (p - c);
+            n = q * n;
         }
     }
 }
