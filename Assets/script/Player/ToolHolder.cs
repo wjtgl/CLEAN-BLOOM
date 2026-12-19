@@ -48,7 +48,7 @@ namespace CleanBloom
             tools = new ToolArt(handAndBag, mop, sprayer, equipment, shader);
             mop.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
             sprayer.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
-            wipe = new MopWipeEffect(mop);
+            wipe = new MopWipeEffect(mop, tools.Pad);
             spray = new WaterSprayEffect(sprayer);
             selected = interactor.ActiveTool;
             ApplyPose(0);
@@ -152,7 +152,7 @@ namespace CleanBloom
             float phase = stroke * 2 * Mathf.PI;
             if (wiping) wipe.WipeAt((Stain)work, interactor.cam.transform, -phase);
             else wipe.Stop(!holdingMop);
-            if (holdingMop) hands.MatchGrip(tools.FitShaft(wiping ? Mathf.Sin(phase) : 0));
+            if (holdingMop) hands.MatchGrip(tools.FitShaft());
 
             if (holdingSpray)
             {

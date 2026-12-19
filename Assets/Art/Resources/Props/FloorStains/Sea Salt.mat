@@ -22,7 +22,11 @@ Material:
   m_LockedProperties: 
   m_SavedProperties:
     serializedVersion: 3
-    m_TexEnvs: []
+    m_TexEnvs:
+    - _StainMap:
+        m_Texture: {fileID: 2800000, guid: 35a3795e9b251d54fb0400789b218af0, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
     - _Finish: -1
@@ -32,6 +36,7 @@ Material:
     - _Pattern: 3
     - _Progress: 0
     - _Relief: 0.038
+    - _StainSize: 0.76
     - _Wetness: 0.24
     m_Colors:
     - _Dark: {r: 0.27450982, g: 0.5529412, b: 0.64705884, a: 1}

@@ -2,6 +2,8 @@ Shader "CleanBloom/Floor Stain"
 {
     Properties
     {
+        [NoScaleOffset] _StainMap ("Stain artwork", 2D) = "white" {}
+        [HideInInspector] _StainSize ("Artwork width (metres)", Float) = 0
         [Enum(CleanBloom.DepositType)] _Pattern ("Deposit", Float) = 0
         _Relief ("Height (metres)", Range(0,0.08)) = 0.047
         _Grit ("Grain", Range(0,1)) = 0.9
@@ -32,8 +34,11 @@ Shader "CleanBloom/Floor Stain"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 
+            TEXTURE2D(_StainMap);
+            SAMPLER(sampler_StainMap);
             CBUFFER_START(UnityPerMaterial)
                 float4 _Light, _Dark;
+                float _StainSize;
                 float _Pattern, _Relief, _Grit, _Wetness;
                 float _Progress, _Focus, _Finish, _LastSpot;
             CBUFFER_END
@@ -105,6 +110,8 @@ Shader "CleanBloom/Floor Stain"
                 float erosion;
             };
 
+            float2 StainUV(float2 p) { return .5 + p / max(_StainSize, .001); }
+
             Deposit Shape(float2 p, float2 seed)
             {
                 bool prints = _Pattern==4 || _Pattern==7;
@@ -115,7 +122,14 @@ Shader "CleanBloom/Floor Stain"
                 float2 swirls = Noise(q*12-seed);
                 float2 dust = Noise(q*46+seed);
                 float d;
-                if(prints)
+                if (_StainSize > 0)
+                {
+                    // A softened alpha edge gives the grid a rounded rim. Keep the
+                    // full-resolution silhouette and the small spatters for Frag.
+                    float coverage = SAMPLE_TEXTURE2D_LOD(_StainMap, sampler_StainMap, StainUV(p), 5).a;
+                    d = (coverage - .5) * .08;
+                }
+                else if(prints)
                 {
                     d = max(Paw(q-float2(.126,.126),.11),Paw(q+float2(.126,.126),-.13));
                     d += .003*(dust.x-.5);
@@ -135,10 +149,11 @@ Shader "CleanBloom/Floor Stain"
                 float crumb = (size-cell.x)*(foam ? .0625 : .091);
                 float band = smoothstep(-.017,.009,min(.409-length(p),d+(prints ? .049 : .104)));
                 crumb -= .04*(1-band) + (prints ? .007 : 0);
+                if (_StainSize > 0) crumb = -.1;
                 float shape = max(d,crumb);
                 float rim = smoothstep(-.004,.012,shape);
                 float lump = saturate(1-cell.x*cell.x/max(size*size,.001));
-                float mound = smoothstep(0,prints ? .036 : .175,d);
+                float mound = smoothstep(0,prints || _StainSize > 0 ? .036 : .175,d);
                 float h = .11 + .51*mound + .24*swirls.y + .105*(dust.y-.5);
                 float tone = .26+.25*swirls.y+.22*dust.x+.12*cell.z;
                 if(cracked)
@@ -172,7 +187,7 @@ Shader "CleanBloom/Floor Stain"
                     tone -= .12;
                 }
                 Deposit s;
-                s.powder = smoothstep(prints ? -.024 : -.083,.006,d);
+                s.powder = smoothstep(prints || _StainSize > 0 ? -.024 : -.083,.006,d);
                 float grit = smoothstep(.50,.92,dust.y)*_Grit*s.powder;
                 float pebble = .30*smoothstep(-.004,.030,crumb)*sqrt(lump);
                 s.elevation = saturate(max(h*smoothstep(-.003,prints ? .016 : .025,d),pebble)+.076*grit);
@@ -265,6 +280,12 @@ Shader "CleanBloom/Floor Stain"
                 float flecks = smoothstep(.65,.90,detail.x);
                 float stray = _Grit * max(.65*s.powder,under)*detailFade*flecks;
                 float density = saturate(s.density+.86*stray + s.powder*.32*_Grit);
+                half4 artwork = 0;
+                if (_StainSize > 0)
+                {
+                    artwork = SAMPLE_TEXTURE2D(_StainMap, sampler_StainMap, StainUV(i.p));
+                    density = artwork.a;
+                }
                 float body = left*density;
                 float contact = left*s.shadow*.42;
                 float trail = sheen*.40*max(s.density,s.shadow)*(.70+.30*detail.x);
@@ -286,6 +307,11 @@ Shader "CleanBloom/Floor Stain"
                 half3 incident = sun.color*sun.shadowAttenuation*sun.distanceAttenuation;
                 float occlusion = lerp(.64,1,smoothstep(.0,.38,s.elevation));
                 half3 albedo = lerp(_Dark.rgb,_Light.rgb,saturate(s.value+.25*grain));
+                if (_StainSize > 0)
+                {
+                    // Retain the room-specific colours of foam, salt, clay and wet prints.
+                    albedo = lerp(albedo, artwork.rgb, (_Pattern == 0 || _Pattern == 4) ? .85 : .42);
+                }
                 half3 color = albedo*(ambient+.68*incident*ndl)*occlusion;
                 color += half3(.32,.20,.09)*pow(saturate(detail.y),7)*_Grit*detailFade;
                 color *= 1-.32*wet;

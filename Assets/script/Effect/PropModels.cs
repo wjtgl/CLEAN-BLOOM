@@ -16,10 +16,11 @@ namespace CleanBloom
 
         // ── 걸레(Mop_01~03): 손이 쥐는 곳, 위쪽 단단한 부분이 시작되는 높이, 패드가 끝나는 높이, 패드 중심 ──
         public static readonly Vector3[] MopGrip = { new Vector3(0f, 0.38f, 0f), new Vector3(0.0006f, 0.36f, -0.0055f), new Vector3(0.0001f, 0.31f, -0.0085f) };
-        public static readonly float[] MopTopCut = { 0.28f, -0.06f, -0.21f };
-        public static readonly float[] MopPadCut = { -0.29f, -0.31f, -0.29f };
+        public static readonly float[] MopTopCut = { 0.26f, -0.06f, -0.15f };
+        public static readonly float[] MopPadCut = { -0.275f, -0.24f, -0.18f };
         public static readonly Vector3[] MopPadCenter = { new Vector3(0f, -0.392f, 0f), new Vector3(-0.0003f, -0.404f, -0.0006f), new Vector3(0.0003f, -0.394f, 0.0008f) };
-        public const float MopScale = 0.48f;                      // 손잡이 굵기가 손에 맞는 크기
+        public const float MopScale = 0.48f;
+        public static readonly float[] MopGripScale = { .43f, .41f, .34f }; // 장갑 안쪽 지름 34mm
         public static readonly Color StickColor = new Color(0.947f, 0.844f, 0.372f);
         public const float StickRadius = 0.0128f;                 // 늘어나는 노란 손잡이(모델 손잡이보다 아주 조금 가늘게)
 
@@ -28,7 +29,8 @@ namespace CleanBloom
         public static readonly float[] SprayCollarR = { 0.166f, 0.168f, 0.133f };
         public static readonly float[] SprayCut = { 0.17f, 0.105f, 0.125f };
         public static readonly Vector3[] SprayTip = { new Vector3(-0.0008f, 0.387f, 0.316f), new Vector3(-0.0025f, 0.343f, 0.304f), new Vector3(-0.0007f, 0.342f, 0.347f) };
-        public const float CollarRadius = 0.034f;                 // 게임 속 뚜껑 반지름(m) → 단계마다 크기를 맞춤
+        public const float CollarRadius = 0.030f;
+        public static readonly Vector3[] TriggerPivot = { new Vector3(0,.27f,.16f), new Vector3(0,.23f,.16f), new Vector3(0,.255f,.14f) };
 
         // ── 봉투(Bag_01~03): 왼손이 쥐는 끈(목) ──
         public static readonly Vector3[] BagGrip = { new Vector3(-0.0005f, 0.30f, 0.0022f), new Vector3(-0.0007f, 0.30f, -0.0233f), new Vector3(-0.0035f, 0.34f, -0.0374f) };
@@ -206,5 +208,12 @@ namespace CleanBloom
         }
 
         public static float SprayScale(int i) => CollarRadius / SprayCollarR[i];
+
+        public static bool IsTrigger(int i, Vector3 c)
+        {
+            var pivot = TriggerPivot[i];
+            // 3단계 노즐의 아래쪽 꽃잎은 방아쇠와 같이 움직이지 않는다.
+            return c.y < pivot.y && c.z > .13f - .01f * i && !(i == 2 && c.y > .19f && c.z > .23f);
+        }
     }
 }

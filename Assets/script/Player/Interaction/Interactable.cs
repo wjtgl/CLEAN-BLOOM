@@ -47,6 +47,9 @@ namespace CleanBloom
             block = new MaterialPropertyBlock();
         }
 
+        // Awake 이후 교체한 시설은 새 본체만 강조한다. 세척대의 물방울은 제외한다.
+        internal void SetHighlightTarget(Renderer model) => renderers = new[] { model };
+
         public virtual void SetHighlight(bool on)
         {
             if (on == highlighted || renderers == null) return;

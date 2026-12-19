@@ -5,7 +5,7 @@ namespace CleanBloom
 {
     /// <summary>
     /// 스테이지를 열 때 청소 대상·시설을 4면도(클린블룸_청소오브젝트_14종) 모양으로 바꾼다. 씬을 다시 만들 필요 없음.
-    ///   바닥 얼룩 → 씬과 도구별로 다른 입체 재질과 청소 경로가 들어 있는 격자
+    ///   걸레 → Stain_Paw, 분사기 → Mud. 장소별 입체 재질과 청소 경로는 유지한다.
     ///   쓰레기 → Trash_Cup 구겨진 테이크아웃 컵       화로 → Furnace 주황 소각함       급수대 → WashStation 하늘색 세척대
     /// 충돌체·작업 스크립트는 그대로 두고 보이는 모양만 바꾼다.
     /// </summary>
@@ -199,16 +199,28 @@ namespace CleanBloom
             t.CupGripScale = gripScale;
         }
 
+        // 씬의 기본 도형과 배경 프리팹이 모두 시설 아래에 있다. 새 모델을 붙이기 전에
+        // 기존 메시만 제거하고 클릭 판정, 뚜껑 경첩, 파티클은 그대로 둔다.
+        static Transform CreateFacilityRoot(Transform facility, string name)
+        {
+            foreach (var old in facility.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                old.enabled = false;
+                if (old.TryGetComponent<MeshFilter>(out var mesh)) Object.Destroy(mesh);
+                Object.Destroy(old);
+            }
+            return ArtKit.Group(name, facility);
+        }
+
         // ───────────────────────── 화로 ─────────────────────────
         static void BuildFurnace(Furnace f)
         {
-            HideOld(f.transform, "Body");
-            if (f.lid != null) foreach (var r in f.lid.GetComponentsInChildren<Renderer>(true)) r.enabled = false;
-            var root = ArtKit.Group("FurnaceArt", f.transform);
+            var root = CreateFacilityRoot(f.transform, "FurnaceArt");
             // 3D 화로(Furnace)가 있으면 그것으로. 넣는 동안 통통 튀며 받아먹음
             var model = PropModels.Part("Furnace", "Model", root, null, new Vector3(0f, PropModels.FurnaceBottom, 0f), PropModels.FurnaceHeight);
             if (model != null)
             {
+                f.SetHighlightTarget(model.GetComponent<MeshRenderer>());
                 var a = f.gameObject.AddComponent<PropAnim>();
                 a.Init(PropAnim.Kind.Bounce, f, null);
                 a.bounce = model.transform;
@@ -241,13 +253,12 @@ namespace CleanBloom
         // ───────────────────────── 세척대 ─────────────────────────
         static void BuildStation(WaterStation w)
         {
-            HideOld(w.transform, "Basin");
-            HideOld(w.transform, "Faucet");
-            var root = ArtKit.Group("WashArt", w.transform);
+            var root = CreateFacilityRoot(w.transform, "WashArt");
             // 3D 세척대(WashStation)가 있으면 그것으로. 씻는 동안 수도꼭지에서 물방울이 떨어짐
             var model = PropModels.Part("WashStation", "Model", root, null, new Vector3(0f, PropModels.StationBottom, 0f), PropModels.StationHeight);
             if (model != null)
             {
+                w.SetHighlightTarget(model.GetComponent<MeshRenderer>());
                 float h = PropModels.StationHeight;
                 Vector3 spout = (PropModels.StationSpout - new Vector3(0f, PropModels.StationBottom, 0f)) * h;
                 var drop = ArtKit.Part(PrimitiveType.Sphere, "Drip", root, spout, Vector3.one * 0.04f, ArtKit.Water, default, false);
@@ -280,13 +291,6 @@ namespace CleanBloom
             var anim = w.gameObject.AddComponent<PropAnim>();
             anim.Init(PropAnim.Kind.Station, w, water);
             anim.extra = drip;
-        }
-
-        static void HideOld(Transform root, string child)
-        {
-            var c = root.Find(child);
-            if (c == null) return;
-            foreach (var r in c.GetComponentsInChildren<Renderer>(true)) r.enabled = false; // 충돌체는 그대로
         }
     }
 

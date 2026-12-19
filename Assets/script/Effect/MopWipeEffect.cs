@@ -6,6 +6,7 @@ namespace CleanBloom
     /// <summary>걸레 패드를 얼룩 위로 뻗어 쓸고, 바닥에 닿은 경로를 따라 먼지를 일으킨다.</summary>
     public sealed class MopWipeEffect
     {
+        public const float PadBottom = .016f;
         readonly Transform grip, pad;
         readonly Pose padHome;
         readonly Vector3 padScale;
@@ -15,10 +16,10 @@ namespace CleanBloom
         Quaternion flatRotation;
         float halfHeight, extension, swept;
 
-        public MopWipeEffect(GameObject mop)
+        public MopWipeEffect(GameObject mop, Transform pad)
         {
             grip = mop.transform;
-            pad = mop.GetComponentInChildren<EquipmentVisual>(true)?.transform;
+            this.pad = pad;
             if (pad == null) return;
 
             padHome = new Pose(pad.localPosition, pad.localRotation);
@@ -36,7 +37,7 @@ namespace CleanBloom
             {
                 surface = stain.GetComponentInChildren<Renderer>();
                 if (surface == null) return;
-                halfHeight = .016f * padScale.y; // Blender 패드 원점에서 바닥까지의 거리
+                halfHeight = PadBottom * padScale.y;
                 // 작업 중 시점을 돌려도 쓸고 있던 방향과 얼룩 위치를 유지한다.
                 right = Vector3.ProjectOnPlane(view.right, Vector3.up).normalized;
             }
