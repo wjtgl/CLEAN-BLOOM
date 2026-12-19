@@ -72,11 +72,20 @@ Shader "CleanBloom/CleaningParticles"
                     c.a *= 0.74 * (1 - smoothstep(0.76, 1.0, star))
                          + 0.26 * (1 - smoothstep(0.15, 0.96, r));
                 }
-                else // 완료 이모티콘과 흰 테두리
+                else if (_Shape < 4.5) // 완료 이모티콘과 흰 테두리
                 {
                     half4 face = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, p * 0.56 + 0.5);
                     c.rgb *= lerp(1, face.rgb, face.a * (1 - smoothstep(0.87, 0.90, r)));
                     c.a *= 1 - smoothstep(0.94, 0.99, r);
+                }
+                else // 가장자리가 둥글게 흩어지는 먼지 뭉치
+                {
+                    float puff = length(p - float2(-0.10, 0.22)) - 0.57;
+                    puff = min(puff, length(p - float2(-0.43, -0.14)) - 0.39);
+                    puff = min(puff, length(p - float2(0.36, -0.09)) - 0.47);
+                    puff = min(puff, length(p - float2(0.02, -0.37)) - 0.36);
+                    c.rgb *= 0.78 + 0.22 * smoothstep(-0.55, 0.25, p.y);
+                    c.a *= 1 - smoothstep(-0.20, 0.13, puff);
                 }
                 return c;
             }
